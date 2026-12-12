@@ -2,6 +2,7 @@ package com.vendora.support;
 
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.error.ServiceUnavailableException;
 import com.vendora.common.ratelimit.RateLimitRule;
 import com.vendora.common.ratelimit.RateLimited;
 import com.vendora.common.response.ApiResponse;
@@ -51,6 +52,11 @@ public class TestErrorController {
     @PostMapping("/validate")
     public ApiResponse<String> validate(@Valid @RequestBody SampleRequest request) {
         return ApiResponse.success(request.name());
+    }
+
+    @GetMapping("/unavailable")
+    public ApiResponse<Void> unavailable() {
+        throw new ServiceUnavailableException("redis down", null);
     }
 
     @GetMapping("/boom")

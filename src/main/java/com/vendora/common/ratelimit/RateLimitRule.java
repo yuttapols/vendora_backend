@@ -19,6 +19,11 @@ public enum RateLimitRule {
         USER
     }
 
+    // Login rules must not open a brute-force window while Redis is down (doc 05 §7).
+    public boolean failClosed() {
+        return this == STAFF_LOGIN || this == CUSTOMER_AUTH;
+    }
+
     private final int limit;
     private final Duration window;
     private final Scope scope;

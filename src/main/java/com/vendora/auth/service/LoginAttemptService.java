@@ -3,6 +3,7 @@ package com.vendora.auth.service;
 import com.vendora.common.config.VendoraProperties;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.error.ServiceUnavailableException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -14,6 +15,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
 
+// Redis down -> 503, never an uncounted password guess.
 // Hash per key: n = failures, exp = epoch millis when the count (or lock) ends.
 @Service
 public class LoginAttemptService {
@@ -65,8 +67,7 @@ public class LoginAttemptService {
         try {
             values = redis.opsForHash().multiGet(key, List.of("n", "exp"));
         } catch (DataAccessException e) {
-            log.warn("Login lock not checked, Redis unavailable: {}", e.getMessage());
-            return;
+            throw new ServiceUnavailableException("Cannot check login lock", e);
         }
         if (values.get(0) == null || values.get(1) == null) {
             return;
@@ -90,7 +91,7 @@ public class LoginAttemptService {
                 log.warn("Login locked for {} after {} failures", sliding ? "one account" : key, n);
             }
         } catch (DataAccessException e) {
-            log.warn("Login failure not counted, Redis unavailable: {}", e.getMessage());
+            throw new ServiceUnavailableException("Cannot count login failure", e);
         }
     }
 

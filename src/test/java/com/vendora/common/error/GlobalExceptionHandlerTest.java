@@ -102,6 +102,20 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void dependencyDown_returnsSystem503WithRetryAfter() {
+        http.get()
+                .uri("/api/v1/__test/unavailable")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(503)
+                .expectHeader()
+                .valueEquals("Retry-After", "5")
+                .expectBody()
+                .jsonPath("$.errorCode")
+                .isEqualTo("503");
+    }
+
+    @Test
     void wrongMethod_returnsSystem405() {
         http.delete()
                 .uri("/api/v1/__test/business")

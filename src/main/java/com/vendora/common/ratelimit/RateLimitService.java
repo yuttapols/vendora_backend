@@ -2,6 +2,7 @@ package com.vendora.common.ratelimit;
 
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.error.ServiceUnavailableException;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.ConsumptionProbe;
 import io.github.bucket4j.TimeMeter;
@@ -24,7 +25,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.stereotype.Service;
 
-// Fail-open: when Redis is down requests pass, so a cache outage never takes the API down.
+// Redis down: normal rules let requests pass, login rules answer 503.
 @Service
 public class RateLimitService implements AutoCloseable {
 
@@ -55,6 +56,7 @@ public class RateLimitService implements AutoCloseable {
 
     public void consume(RateLimitRule rule, String key) {
         if (System.nanoTime() - skipUntilNanos < 0) {
+            onUnavailable(rule, null);
             return;
         }
         ConsumptionProbe probe;
@@ -64,13 +66,20 @@ public class RateLimitService implements AutoCloseable {
                     .tryConsumeAndReturnRemaining(1);
         } catch (RuntimeException e) {
             skipUntilNanos = System.nanoTime() + RETRY_AFTER_FAILURE_NANOS;
-            log.warn("Rate limiter unavailable, allowing requests for 5s: {}", e.toString());
+            log.error("Rate limiter unavailable, retry in 5s: {}", e.toString());
+            onUnavailable(rule, e);
             return;
         }
         if (!probe.isConsumed()) {
             long seconds = Math.max(1, Math.ceilDiv(probe.getNanosToWaitForRefill(), 1_000_000_000L));
             log.warn("Rate limit {} exceeded, retry after {}s", rule, seconds);
             throw new BusinessException(ErrorCode.RATE_LIMITED, Map.of("retryAfterSeconds", seconds));
+        }
+    }
+
+    private static void onUnavailable(RateLimitRule rule, RuntimeException cause) {
+        if (rule.failClosed()) {
+            throw new ServiceUnavailableException("Rate limiter unavailable for " + rule, cause);
         }
     }
 

@@ -2,9 +2,12 @@ package com.vendora.common.ratelimit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.vendora.common.error.ServiceUnavailableException;
 import com.vendora.support.AbstractIntegrationTest;
 import com.vendora.support.AuthHelper;
+import com.vendora.support.DeadRedis;
 import com.vendora.support.TestDataFactory;
 import java.time.Duration;
 import java.util.Map;
@@ -102,14 +105,14 @@ class RateLimitTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void redisDown_requestsAreAllowed() {
-        LettuceConnectionFactory dead = new LettuceConnectionFactory("127.0.0.1", 1);
-        dead.afterPropertiesSet();
-        dead.start();
+    void redisDown_readsPass_butLoginIsRefused() {
+        LettuceConnectionFactory dead = DeadRedis.connectionFactory();
         try (RateLimitService service = new RateLimitService(dead, clock)) {
             for (int i = 0; i < 20; i++) {
-                assertThatCode(() -> service.consume(RateLimitRule.STAFF_LOGIN, "203.0.113.1"))
+                assertThatCode(() -> service.consume(RateLimitRule.PUBLIC_GET, "203.0.113.1"))
                         .doesNotThrowAnyException();
+                assertThatThrownBy(() -> service.consume(RateLimitRule.STAFF_LOGIN, "203.0.113.1"))
+                        .isInstanceOf(ServiceUnavailableException.class);
             }
         } finally {
             dead.destroy();
