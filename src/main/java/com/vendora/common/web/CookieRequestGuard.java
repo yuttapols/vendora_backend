@@ -8,7 +8,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
-// CSRF check for cookie-based endpoints (refresh/logout): same origin + custom header.
+// CSRF check for cookie-based endpoints (refresh/logout): known origin + custom header.
 @Component
 public class CookieRequestGuard {
 
@@ -18,6 +18,7 @@ public class CookieRequestGuard {
 
     public CookieRequestGuard(Environment env) {
         allowedOrigins.add("https://" + env.getRequiredProperty("vendora.base-domain"));
+        allowedOrigins.addAll(CorsConfig.allowedOrigins(env));
         if (Arrays.asList(env.getActiveProfiles()).contains("dev")) {
             allowedOrigins.add("http://localhost:5173");
             allowedOrigins.add("http://localhost:3000");

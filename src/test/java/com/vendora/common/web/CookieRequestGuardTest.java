@@ -37,6 +37,17 @@ class CookieRequestGuardTest {
                 .isInstanceOf(AccessDeniedException.class);
     }
 
+    @Test
+    void configuredFrontendOrigin_passes() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("vendora.base-domain", "vendora.app")
+                .withProperty("vendora.cors.allowed-origins", "https://app.vendora.app, https://shop.vendora.app");
+        env.setActiveProfiles("prod");
+        CookieRequestGuard guard = new CookieRequestGuard(env);
+        assertThatCode(() -> guard.require(request("https://shop.vendora.app", "vendora")))
+                .doesNotThrowAnyException();
+    }
+
     private static CookieRequestGuard guard(String profile) {
         MockEnvironment env = new MockEnvironment().withProperty("vendora.base-domain", "vendora.app");
         env.setActiveProfiles(profile);

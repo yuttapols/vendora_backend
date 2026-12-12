@@ -87,6 +87,7 @@ springdoc:
 
 vendora:
   base-domain: ${BASE_DOMAIN}
+  cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:}
   links:
     backoffice-base: https://${BASE_DOMAIN}/admin
     storefront-base: https://${BASE_DOMAIN}

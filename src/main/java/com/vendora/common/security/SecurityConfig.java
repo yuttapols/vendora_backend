@@ -71,6 +71,7 @@ public class SecurityConfig {
             @Value("${springdoc.api-docs.enabled:false}") boolean docsEnabled)
             throws Exception {
         return http.csrf(csrf -> csrf.disable())
+                .cors(org.springframework.security.config.Customizer.withDefaults())
                 .httpBasic(b -> b.disable())
                 .formLogin(f -> f.disable())
                 .logout(l -> l.disable())

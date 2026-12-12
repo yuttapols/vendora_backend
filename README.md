@@ -16,6 +16,39 @@ docker compose -f docker-compose.dev.yml up -d      # postgres:17, redis:7.4, ma
 - Swagger (dev): `http://localhost:8080/api/v1/docs`
 - หยุด dev stack: `docker compose -f docker-compose.dev.yml down`
 
+## ข้อมูลตัวอย่าง (dev/sit)
+
+ตั้ง `SEED_DEFAULT_PASSWORD` แล้วรัน (ไม่ตั้ง = ไม่ seed) — รันซ้ำได้ ร้านที่มี slug อยู่แล้วจะถูกข้าม
+
+```bash
+SEED_DEFAULT_PASSWORD='Vendora-Dev-2026' ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+| บัญชี | role | ร้าน |
+|---|---|---|
+| `super@vendora.local` | SUPER_ADMIN | — |
+| `owner.coffee@vendora.local` / `staff.coffee@vendora.local` | ADMIN_COMPANY / EMPLOYEE | `vendora-coffee` (RETAIL_QUEUE, PromptPay + เงินสด) |
+| `owner.somtam@vendora.local` / `staff.somtam@vendora.local` | ADMIN_COMPANY / EMPLOYEE | `baan-somtam` (DINE_IN_TABLE, โอนธนาคาร + เงินสด) |
+
+ทุกบัญชีใช้รหัสผ่าน `SEED_DEFAULT_PASSWORD`
+
+**SUPER_ADMIN คนแรกของ environment จริง**: ตั้ง `BOOTSTRAP_SUPER_ADMIN_EMAIL` + `BOOTSTRAP_SUPER_ADMIN_PASSWORD`
+ตอน start ครั้งแรก (ทุก profile) — สร้างให้เฉพาะตอนที่ยังไม่มี SUPER_ADMIN เลย จากนั้นลบ env ออกได้
+
+- Mailpit (อีเมลทั้งหมดของ dev): `http://localhost:8026`
+- Swagger (dev): `http://localhost:8080/api/v1/docs` — OpenAPI JSON: `/api/v1/docs/openapi.json`
+- `scripts/export-openapi.sh` สร้าง `target/openapi.json` แล้วคัดลอกไปที่ `../vendora_frontend/packages/api-client/openapi.json`
+  (เปลี่ยนปลายทางด้วย `OPENAPI_TARGET`)
+
+## Deploy บน VPS เครื่องเดียว
+
+- backend เป็น instance เดียว: lockout/rate limit/cache อยู่ใน Redis ตัวเดียวกันบนเครื่อง, outbox poll ใน process
+- ค่าเริ่มต้นคือ **same-origin**: Caddy เสิร์ฟ frontend และ `/api` บนโดเมนเดียว ไม่ต้องตั้ง CORS
+- ถ้าวาง frontend บน Cloudflare Pages ให้ใช้ custom domain ใต้โดเมนเดียวกับ API (เช่น frontend `app.example.com`,
+  API `api.example.com`) แล้วตั้ง `CORS_ALLOWED_ORIGINS=https://app.example.com` — cookie refresh เป็น `SameSite=Strict`
+  จึงใช้ได้เฉพาะ same-site; โดเมน `*.pages.dev` เป็น cross-site, cookie refresh จะไม่ถูกส่ง
+- `DB_POOL_MAX` (ค่าเริ่มต้น 20) ลดได้ถ้าเครื่องเล็ก
+
 ## ตรวจก่อน commit
 
 ```bash
