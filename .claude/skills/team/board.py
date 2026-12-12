@@ -23,13 +23,12 @@ PREFIX = "window.BOARD="
 INBOX = FILE.with_name("inbox.jsonl")
 ALIVE = FILE.with_name("pm-alive")
 FRONT = pathlib.Path(__file__).resolve().parents[4] / "vendora_frontend"
-ROLES = {"pm", "analyst", "backend-lead", "senior-backend", "database-engineer", "debugger",
-         "security", "tester", "devops", "frontend-lead", "frontend"}
+ROLES = {"pm", "backend-lead", "senior-backend", "database-engineer", "security", "devops", "frontend-lead", "frontend"}
 KEEP_LOG = 40
 AREAS = {"backend", "frontend", "devops", "team"}
 OWNER_AREA = {"frontend": "frontend", "frontend-lead": "frontend", "devops": "devops"}
 STATES = {"idle", "working", "passed", "returned", "blocked", "locked"}
-STATUSES = {"wait", "doing", "done", "blocked"}
+STATUSES = {"wait", "doing", "review", "done", "blocked"}
 ORDERS = {"got", "doing", "done", "ask"}
 
 
@@ -42,16 +41,16 @@ def front(b, now):
     switched = next((at[6:-1].replace("Z", "+00:00") for at, what in moves if what.startswith("checkout:")), None)
     current = re.search(r"VDR-\d+", git("branch", "--show-current"))
     current = current.group() if current else None
-    open_tasks = set(re.findall(r"^branch refs/heads/.*?(VDR-\d+)", git("worktree", "list", "--porcelain"), re.M))
     commits = {}
     for line in git("log", "--all", "--reverse", "--format=%h %s").splitlines():
         for task in re.findall(r"VDR-\d+", line):
             commits[task] = line.split()[0]
     for task, t in b["tasks"].items():
-        if t["owner"] != "frontend" or not task.startswith("VDR-"):
+        # Git only fills in what nobody has posted: several tasks can share one branch, and a commit is not always the end.
+        if t["owner"] != "frontend" or not task.startswith("VDR-") or t["status"] != "wait":
             continue
-        t["status"] = "doing" if task == current or task in open_tasks and t["status"] == "doing" else "done" if task in commits else "wait"
-        t["result"] = "commit " + commits[task] if task in commits else ""
+        t["status"] = "doing" if task == current else "done" if task in commits else "wait"
+        t["result"] = t.get("result") or ("commit " + commits[task] if task in commits else "")
     # What the frontend PM posted after the last branch switch is newer than git.
     posted = b["roles"].get("frontend", {}).get("at")
     if posted and (not switched or datetime.datetime.fromisoformat(posted) >= datetime.datetime.fromisoformat(switched)):
