@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Builds the images, starts the stack and waits until everything is healthy.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -f .env ] && [ -f .env.api ] || ./scripts/init-env.sh
+docker compose build
+docker compose up -d --wait --wait-timeout 180
+# The public half of Caddy's local CA, for curl and the E2E tests.
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt >/dev/null
+docker compose ps
+domain="$(sed -n 's/^BASE_DOMAIN=//p' .env)"
+echo "Landing https://$domain · back office https://$domain/admin · mail http://127.0.0.1:$(sed -n 's/^MAILPIT_PORT=//p' .env)"
