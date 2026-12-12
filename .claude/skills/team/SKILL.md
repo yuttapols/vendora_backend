@@ -119,7 +119,7 @@ counts: {important: 0, minor: 2}
 
 - ลบข้อมูล ไฟล์ของผู้ใช้ หรือประวัติ git
 - push หรือส่งงานออกนอกเครื่อง ยกเว้นการโหลดจาก Maven Central และ npm, และ Cloudinary ผ่าน live test
-- แตะโปรเจกต์อื่น, `vendora_document`, `vendora_frontend` (อ่านได้) หรือ container นอก `vendora-dev`
+- แตะโปรเจกต์อื่น, `vendora_document`, `vendora_frontend` (อ่านได้) หรือ container นอก `vendora-dev` (ยกเว้น container ชั่วคราวเพื่อทดสอบตาม `CLAUDE.md` ซึ่งต้องลบทิ้งทุกครั้ง PM เช็ก container, volume, network และ image ก่อน merge)
 - พิมพ์หรือ commit ค่าใน `.env`
-- ใช้พอร์ตนอกรายการ: 5433, 6380, 1026, 8026 (dev) 18080, 18081 (ทดสอบ) และ 18090 (กระดาน)
+- ใช้พอร์ตนอกรายการ: 5433, 6380, 1026, 8026 (dev) 18080, 18081 (ทดสอบ), 18090 (กระดาน) และพอร์ตที่ Docker สุ่มให้บน 127.0.0.1 สำหรับ container ชั่วคราว
 - ปิดโปรแกรมที่ตัวเองไม่ได้เปิด
