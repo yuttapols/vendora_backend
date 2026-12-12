@@ -4,6 +4,7 @@ import com.vendora.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.web.server.LocalManagementPort;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 class ManagementSecurityTest extends AbstractIntegrationTest {
@@ -15,7 +16,7 @@ class ManagementSecurityTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void client() {
-        management = RestTestClient.bindToServer()
+        management = RestTestClient.bindToServer(new JdkClientHttpRequestFactory())
                 .baseUrl("http://localhost:" + managementPort)
                 .build();
     }

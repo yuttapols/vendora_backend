@@ -30,6 +30,10 @@ public enum ErrorCode {
             "ER-000-009",
             HttpStatus.UNSUPPORTED_MEDIA_TYPE,
             "File content is not a JPEG, PNG or WEBP image (checked by magic bytes) or cannot be decoded"),
+    IMAGE_STORAGE_FAILED(
+            "ER-000-010",
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "Image storage is not configured, unreachable, or returned an unexpected result; nothing was saved"),
     INVALID_CREDENTIALS(
             "ER-001-001",
             HttpStatus.UNAUTHORIZED,

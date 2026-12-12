@@ -10,6 +10,7 @@ import com.vendora.company.entity.Company;
 import com.vendora.company.mapper.CompanySettingsMapper;
 import com.vendora.company.repository.BusinessHourRepository;
 import com.vendora.company.repository.CompanyRepository;
+import com.vendora.image.service.ImageService;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ public class PublicShopService {
     private final BusinessHourRepository hours;
     private final CompanySettingsService settings;
     private final CompanySettingsMapper mapper;
+    private final ImageService images;
     private final Clock clock;
 
     public PublicShopService(
@@ -32,11 +34,13 @@ public class PublicShopService {
             BusinessHourRepository hours,
             CompanySettingsService settings,
             CompanySettingsMapper mapper,
+            ImageService images,
             Clock clock) {
         this.companies = companies;
         this.hours = hours;
         this.settings = settings;
         this.mapper = mapper;
+        this.images = images;
         this.clock = clock;
     }
 
@@ -67,7 +71,7 @@ public class PublicShopService {
                 c.getSlug(),
                 c.getName(),
                 c.getNameEn(),
-                null,
+                images.logoUrls(c.getId(), c.getLogoImageId()).logoUrl(),
                 c.getShopType().name(),
                 mapper.toTheme(c),
                 c.getDefaultLocale(),

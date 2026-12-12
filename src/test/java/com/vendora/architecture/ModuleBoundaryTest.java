@@ -18,13 +18,14 @@ import org.springframework.web.bind.annotation.RestController;
 // Module rules from doc 05 §3.1 and plan VDR-119.
 class ModuleBoundaryTest {
 
-    static final List<String> MODULES = List.of("auth", "company", "staff", "loyalty", "platform");
+    static final List<String> MODULES = List.of("auth", "company", "staff", "loyalty", "platform", "image");
 
     // Allowed directions in Iteration 1; everything else is forbidden.
     static final Map<String, Set<String>> ALLOWED = Map.of(
             "auth", Set.of("company", "staff", "loyalty"),
             "platform", Set.of("company", "staff", "auth"),
-            "company", Set.of("staff"),
+            "company", Set.of("staff", "image"),
+            "image", Set.of(),
             "staff", Set.of(),
             "loyalty", Set.of());
 

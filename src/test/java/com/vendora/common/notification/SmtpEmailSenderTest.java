@@ -3,6 +3,7 @@ package com.vendora.common.notification;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.containers.GenericContainer;
@@ -20,7 +21,7 @@ class SmtpEmailSenderTest {
             smtp.setPort(mailpit.getMappedPort(1025));
             new SmtpEmailSender(smtp, "Vendora <no-reply@vendora.test>")
                     .send("owner@a.test", "ยืนยันอีเมล", "<p>สวัสดี</p>");
-            String body = new String(RestTestClient.bindToServer()
+            String body = new String(RestTestClient.bindToServer(new JdkClientHttpRequestFactory())
                     .baseUrl("http://" + mailpit.getHost() + ":" + mailpit.getMappedPort(8025))
                     .build()
                     .get()

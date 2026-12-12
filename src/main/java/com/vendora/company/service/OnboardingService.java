@@ -39,7 +39,7 @@ public class OnboardingService {
         Company company = companies.findById(companyId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         return new OnboardingStatusDto(
                 company.getPhone() != null,
-                company.getLogoPath() != null,
+                company.getLogoImageId() != null,
                 hours.existsByCompanyIdAndClosedFalse(companyId),
                 settings.payment(companyId).anyMethodEnabled(),
                 company.getThemePreset() != null,

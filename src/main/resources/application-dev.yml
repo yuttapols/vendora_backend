@@ -32,5 +32,5 @@ vendora:
       current-kid: ${JWT_KID_CURRENT:dev-1}
       current-secret: ${JWT_SECRET_CURRENT:ZGV2LW9ubHktand0LXNlY3JldC1jaGFuZ2UtbWUtMzItYnl0ZXMtbWlu}
     guest-cookie-secret: ${GUEST_COOKIE_SECRET:ZGV2LW9ubHktZ3Vlc3QtY29va2llLXNlY3JldC0zMi1ieXRlcy1taW4=}
-  storage.root: ${UPLOAD_ROOT:./uploads}
   mail.from: ${MAIL_FROM:Vendora <no-reply@vendora.localhost>}
+  seed.default-password: ${SEED_DEFAULT_PASSWORD:123456}

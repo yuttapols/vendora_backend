@@ -54,8 +54,8 @@ public class Company extends BaseEntity {
     @Column(name = "onboarding_completed_at")
     private Instant onboardingCompletedAt;
 
-    @Column(name = "logo_path")
-    private String logoPath;
+    @Column(name = "logo_image_id")
+    private Long logoImageId;
 
     @Column(length = 20)
     private String phone;
@@ -215,8 +215,15 @@ public class Company extends BaseEntity {
         return onboardingCompletedAt;
     }
 
-    public String getLogoPath() {
-        return logoPath;
+    public Long getLogoImageId() {
+        return logoImageId;
+    }
+
+    // Returns the replaced image id, or null.
+    public Long changeLogo(long imageId) {
+        Long old = logoImageId;
+        logoImageId = imageId;
+        return old;
     }
 
     public String getPhone() {

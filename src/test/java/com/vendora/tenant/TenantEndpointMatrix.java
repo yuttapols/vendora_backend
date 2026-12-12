@@ -1,10 +1,14 @@
 package com.vendora.tenant;
 
+import com.vendora.support.TestImages;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.MultipartBodyBuilder;
 
 // Every /admin and /customer endpoint needs a row here; TenantIsolationTest fails when one is missing.
 final class TenantEndpointMatrix {
@@ -61,6 +65,8 @@ final class TenantEndpointMatrix {
                         "promptpayId", "0811111111",
                         "bankTransferEnabled", false,
                         "slipUploadEnabled", false));
+        selfScoped("GET", "/api/v1/admin/settings/logo", null);
+        selfScoped("POST", "/api/v1/admin/settings/logo", logoUpload());
         selfScoped("GET", "/api/v1/admin/settings/theme", null);
         selfScoped("PUT", "/api/v1/admin/settings/theme", Map.of("preset", "plum"));
     }
@@ -92,6 +98,18 @@ final class TenantEndpointMatrix {
     }
 
     private TenantEndpointMatrix() {}
+
+    private static Object logoUpload() {
+        MultipartBodyBuilder body = new MultipartBodyBuilder();
+        body.part("file", new ByteArrayResource(TestImages.png(200)) {
+                    @Override
+                    public String getFilename() {
+                        return "logo.png";
+                    }
+                })
+                .contentType(MediaType.IMAGE_PNG);
+        return body.build();
+    }
 
     private static void customer(String method, String path, Object body) {
         ROWS.put(

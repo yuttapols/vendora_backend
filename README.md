@@ -18,10 +18,11 @@ docker compose -f docker-compose.dev.yml up -d      # postgres:17, redis:7.4, ma
 
 ## ข้อมูลตัวอย่าง (dev/sit)
 
-ตั้ง `SEED_DEFAULT_PASSWORD` แล้วรัน (ไม่ตั้ง = ไม่ seed) — รันซ้ำได้ ร้านที่มี slug อยู่แล้วจะถูกข้าม
+profile `dev` seed ให้เองด้วยรหัส `123456` — รันซ้ำได้ ร้านที่มี slug อยู่แล้วจะถูกข้าม
+profile `sit` ไม่มีค่าเริ่มต้น ต้องตั้ง `SEED_DEFAULT_PASSWORD` เอง (ไม่ตั้ง = ไม่ seed)
 
 ```bash
-SEED_DEFAULT_PASSWORD='Vendora-Dev-2026' ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
 | บัญชี | role | ร้าน |
@@ -30,7 +31,7 @@ SEED_DEFAULT_PASSWORD='Vendora-Dev-2026' ./mvnw spring-boot:run -Dspring-boot.ru
 | `owner.coffee@vendora.local` / `staff.coffee@vendora.local` | ADMIN_COMPANY / EMPLOYEE | `vendora-coffee` (RETAIL_QUEUE, PromptPay + เงินสด) |
 | `owner.somtam@vendora.local` / `staff.somtam@vendora.local` | ADMIN_COMPANY / EMPLOYEE | `baan-somtam` (DINE_IN_TABLE, โอนธนาคาร + เงินสด) |
 
-ทุกบัญชีใช้รหัสผ่าน `SEED_DEFAULT_PASSWORD`
+ทุกบัญชีใช้รหัสผ่าน `123456` (เปลี่ยนได้ด้วย `SEED_DEFAULT_PASSWORD` ก่อน seed ครั้งแรก)
 
 **SUPER_ADMIN คนแรกของ environment จริง**: ตั้ง `BOOTSTRAP_SUPER_ADMIN_EMAIL` + `BOOTSTRAP_SUPER_ADMIN_PASSWORD`
 ตอน start ครั้งแรก (ทุก profile) — สร้างให้เฉพาะตอนที่ยังไม่มี SUPER_ADMIN เลย จากนั้นลบ env ออกได้
@@ -39,6 +40,14 @@ SEED_DEFAULT_PASSWORD='Vendora-Dev-2026' ./mvnw spring-boot:run -Dspring-boot.ru
 - Swagger (dev): `http://localhost:8080/api/v1/docs` — OpenAPI JSON: `/api/v1/docs/openapi.json`
 - `scripts/export-openapi.sh` สร้าง `target/openapi.json` แล้วคัดลอกไปที่ `../vendora_frontend/packages/api-client/openapi.json`
   (เปลี่ยนปลายทางด้วย `OPENAPI_TARGET`)
+
+## รูปภาพ (Cloudinary)
+
+- ใส่ `CLOUDINARY_URL` (API key เฉพาะของ backend ห้ามใช้ Root) และ `VENDORA_ENV=dev|sit|prod` ใน `.env`
+  ไม่ใส่ = แอปรันได้ปกติ แต่การอัปโหลดตอบ `ER-000-010`
+- ขนาดไฟล์สูงสุดและรอบของ job แก้ที่ `vendora.images.*` ใน `application.yml`
+- test ปกติไม่ต่อ Cloudinary จริง ทดสอบของจริงด้วย
+  `CLOUDINARY_LIVE_TEST=true CLOUDINARY_URL=... ./mvnw test -Dtest=CloudinaryLiveTest`
 
 ## Deploy บน VPS เครื่องเดียว
 

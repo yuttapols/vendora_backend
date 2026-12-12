@@ -59,6 +59,29 @@ class ConsoleMiscTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void invitedSuperAdmin_acceptsAndOpensTheConsole() {
+        call(HttpMethod.POST, "/users", Map.of("email", "ops@vendora.test", "fullName", "Ops"))
+                .expectStatus()
+                .isOk();
+        outbox.runOnce();
+        var link = java.util.regex.Pattern.compile("accept-invite\\?token=([A-Za-z0-9_-]+)")
+                .matcher(mail.sent().getFirst().html());
+        assertThat(link.find()).isTrue();
+        Map<?, ?> session = (Map<?, ?>) data(http.post()
+                .uri("/api/v1/auth/accept-invite")
+                .body(Map.of("token", link.group(1), "fullName", "Ops Team", "password", "Console2026q"))
+                .exchange()
+                .expectStatus()
+                .isOk());
+        http.get()
+                .uri("/api/v1/console/dashboard")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + session.get("accessToken"))
+                .exchange()
+                .expectStatus()
+                .isOk();
+    }
+
+    @Test
     void cannotDisableSelf() {
         expectError(call(HttpMethod.PATCH, "/users/" + rootId, Map.of("status", "DISABLED")), 400, "ER-000-001");
         assertThat(count("users WHERE status = 'ACTIVE'")).isEqualTo(1);

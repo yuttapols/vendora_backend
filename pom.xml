@@ -31,6 +31,7 @@
         <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
         <palantir-java-format.version>2.103.0</palantir-java-format.version>
         <jacoco.version>0.8.13</jacoco.version>
+        <cloudinary.version>2.7.0</cloudinary.version>
     </properties>
 
     <dependencies>
@@ -115,6 +116,11 @@
             <groupId>net.coobird</groupId>
             <artifactId>thumbnailator</artifactId>
             <version>${thumbnailator.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.cloudinary</groupId>
+            <artifactId>cloudinary-http5</artifactId>
+            <version>${cloudinary.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springdoc</groupId>

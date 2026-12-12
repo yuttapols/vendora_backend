@@ -8,6 +8,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -19,7 +20,7 @@ import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import(TestClockConfig.class)
+@Import({TestClockConfig.class, TestImageStorageConfig.class})
 public abstract class AbstractIntegrationTest {
 
     @ServiceConnection
@@ -55,10 +56,17 @@ public abstract class AbstractIntegrationTest {
     @Autowired
     protected StringRedisTemplate redis;
 
+    @Autowired
+    protected FakeImageStorage images;
+
     @BeforeEach
     void resetState() {
-        http = RestTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+        // Apache HttpClient (pulled in by Cloudinary) retries 429/503 on its own; the JDK client does not.
+        http = RestTestClient.bindToServer(new JdkClientHttpRequestFactory())
+                .baseUrl("http://localhost:" + port)
+                .build();
         clock.setInstant(TestClockConfig.DEFAULT_NOW);
+        images.reset();
         List<String> tables = jdbc.sql("""
                         SELECT tablename FROM pg_tables
                         WHERE schemaname = 'public' AND tablename NOT IN ('flyway_schema_history', 'app_messages')
