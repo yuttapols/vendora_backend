@@ -1,0 +1,62 @@
+# doc 11 §4 for this machine. On a VPS: remove `local_certs`, add `email {$ACME_EMAIL}`.
+{
+	local_certs
+}
+
+{$BASE_DOMAIN} {
+	encode zstd gzip
+
+	# `defer` runs after the reply of the apps, so a header they set too is not sent twice.
+	header {
+		defer
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(self), geolocation=(), microphone=()"
+		# The storefront sends its own, with a nonce per request. Logos are on Cloudinary (VDR-120).
+		?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob: https://res.cloudinary.com; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+		-Via
+	}
+
+	# SSE must not be buffered.
+	@sse path /api/v1/admin/events /api/v1/public/shops/*/bills/*/events
+	handle @sse {
+		reverse_proxy api:8080 {
+			flush_interval -1
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 6MB
+		}
+		reverse_proxy api:8080 {
+			# Replaces what the client sent: rate limits and the audit log trust this address.
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
+	redir /admin /admin/ 308
+	handle_path /admin/* {
+		root * /srv/backoffice
+		# An old asset that is gone must be a 404, not index.html cached for a year.
+		handle /assets/* {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control no-cache
+			try_files {path} /index.html
+			file_server
+		}
+	}
+
+	handle {
+		reverse_proxy storefront:3000 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+}

@@ -1,0 +1,161 @@
+# Vendora v0.1.0 on this machine, shaped like production (doc 11 §3). Start it with scripts/up.sh.
+# Only Caddy and Mailpit are reachable, and only from this machine.
+name: vendora
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+services:
+  caddy:
+    <<: *hardened
+    image: caddy:2-alpine
+    cap_add: [NET_BIND_SERVICE]
+    ports: ["127.0.0.1:80:80", "127.0.0.1:443:443"]
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN:?run scripts/init-env.sh first}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - backoffice_dist:/srv/backoffice:ro
+    networks: [edge, backend]
+    depends_on:
+      api: { condition: service_healthy }
+      storefront: { condition: service_healthy }
+      backoffice-assets: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      retries: 10
+    deploy: { resources: { limits: { memory: 128M } } }
+
+  api:
+    <<: *hardened
+    image: ${API_IMAGE}
+    build: ..
+    env_file: .env.api
+    # Values shared with other services come from .env, so they cannot disagree.
+    environment:
+      BASE_DOMAIN: ${BASE_DOMAIN}
+      DB_URL: jdbc:postgresql://postgres:5432/vendora
+      DB_USERNAME: vendora_app
+      DB_PASSWORD: ${VENDORA_APP_PASSWORD:?}
+      FLYWAY_USERNAME: vendora_owner
+      FLYWAY_PASSWORD: ${VENDORA_OWNER_PASSWORD:?}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      # The subnet of the `backend` network below: Caddy and the storefront may name the visitor's address.
+      TRUSTED_PROXY_REGEX: 172\.28\.\d+\.\d+
+    volumes: [api_logs:/app/logs]
+    tmpfs: [/tmp]
+    networks: [backend]
+    stop_grace_period: 30s
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    deploy: { resources: { limits: { memory: 1200M } } }
+
+  storefront:
+    <<: *hardened
+    image: ${STOREFRONT_IMAGE}
+    build:
+      context: ${WEB_SRC:-../../vendora_frontend}
+      dockerfile: apps/storefront/Dockerfile
+      args: { NEXT_PUBLIC_BASE_DOMAIN: "${BASE_DOMAIN}" }
+    environment:
+      API_INTERNAL_URL: http://api:8080/api/v1
+    tmpfs: [/tmp]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "wget", "-qO/dev/null", "http://127.0.0.1:3000/signup"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy: { resources: { limits: { memory: 512M } } }
+
+  # Copies the static build into the volume Caddy serves, then exits.
+  backoffice-assets:
+    image: ${BACKOFFICE_IMAGE}
+    build:
+      context: ${WEB_SRC:-../../vendora_frontend}
+      dockerfile: apps/backoffice/Dockerfile
+    network_mode: none
+    volumes: [backoffice_dist:/out]
+    command: ["sh", "-c", "rm -rf /out/* && cp -r /app/dist/. /out/"]
+    restart: "no"
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vendora
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      VENDORA_OWNER_PASSWORD: ${VENDORA_OWNER_PASSWORD:?}
+      VENDORA_APP_PASSWORD: ${VENDORA_APP_PASSWORD:?}
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../docker/postgres-init:/docker-entrypoint-initdb.d:ro
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    networks: [backend]
+    shm_size: 128m
+    stop_grace_period: 60s
+    healthcheck:
+      # Over TCP: while the roles are being created the server listens on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "vendora"]
+      interval: 5s
+      retries: 20
+    logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+    deploy: { resources: { limits: { memory: 1200M } } }
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    command: ["sh", "-c", "exec redis-server /usr/local/etc/redis/redis.conf --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redisdata:/data
+      - ./redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep PONG"]
+      interval: 5s
+      retries: 20
+    logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+    deploy: { resources: { limits: { memory: 160M } } }
+
+  # Catches every mail. 8027, because the dev stack's Mailpit already uses 8026.
+  mailpit:
+    <<: *hardened
+    image: axllent/mailpit:v1.21
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8027}:8025"]
+    tmpfs: [/tmp]
+    networks: [edge, backend]
+    deploy: { resources: { limits: { memory: 128M } } }
+
+networks:
+  edge: {}
+  backend:
+    ipam: { config: [{ subnet: 172.28.0.0/16 }] }
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+  pgdata: {}
+  redisdata: {}
+  api_logs: {}
+  backoffice_dist: {}
