@@ -2,6 +2,8 @@ package com.vendora.support;
 
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.ratelimit.RateLimitRule;
+import com.vendora.common.ratelimit.RateLimited;
 import com.vendora.common.response.ApiResponse;
 import com.vendora.common.response.MessageKey;
 import jakarta.validation.Valid;
@@ -13,6 +15,7 @@ import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -76,5 +79,25 @@ public class TestErrorController {
         values.put("client", MDC.get("client"));
         values.put("clientVersion", MDC.get("clientVersion"));
         return ApiResponse.success(values);
+    }
+
+    public record EmailRequest(String email) {}
+
+    @GetMapping("/limited")
+    @RateLimited(RateLimitRule.STAFF_LOGIN)
+    public ApiResponse<Void> limited() {
+        return ApiResponse.success(null);
+    }
+
+    @PostMapping("/limited-email")
+    @RateLimited(value = RateLimitRule.FORGOT_PASSWORD, key = "#req.email()")
+    public ApiResponse<Void> limitedByEmail(@RequestBody EmailRequest req) {
+        return ApiResponse.success(null);
+    }
+
+    @GetMapping("/limited-slug/{slug}")
+    @RateLimited(RateLimitRule.CUSTOMER_AUTH)
+    public ApiResponse<Void> limitedBySlug(@PathVariable String slug) {
+        return ApiResponse.success(null);
     }
 }

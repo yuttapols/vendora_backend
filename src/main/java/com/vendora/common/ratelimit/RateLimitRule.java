@@ -1,0 +1,43 @@
+package com.vendora.common.ratelimit;
+
+import java.time.Duration;
+
+// Limits from doc 08 §7.
+public enum RateLimitRule {
+    STAFF_LOGIN(10, Duration.ofMinutes(1), Scope.IP),
+    CUSTOMER_AUTH(10, Duration.ofMinutes(1), Scope.IP_SLUG),
+    FORGOT_PASSWORD(3, Duration.ofHours(1), Scope.EMAIL),
+    SIGNUP(5, Duration.ofHours(1), Scope.IP),
+    SLUG_AVAILABILITY(30, Duration.ofMinutes(1), Scope.IP),
+    PUBLIC_GET(120, Duration.ofMinutes(1), Scope.IP),
+    ADMIN(300, Duration.ofMinutes(1), Scope.USER);
+
+    public enum Scope {
+        IP,
+        IP_SLUG,
+        EMAIL,
+        USER
+    }
+
+    private final int limit;
+    private final Duration window;
+    private final Scope scope;
+
+    RateLimitRule(int limit, Duration window, Scope scope) {
+        this.limit = limit;
+        this.window = window;
+        this.scope = scope;
+    }
+
+    public int limit() {
+        return limit;
+    }
+
+    public Duration window() {
+        return window;
+    }
+
+    public Scope scope() {
+        return scope;
+    }
+}
