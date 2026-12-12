@@ -70,6 +70,8 @@ final class TenantEndpointMatrix {
                         "slipUploadEnabled", false));
         selfScoped("GET", "/api/v1/admin/settings/logo", null);
         selfScoped("POST", "/api/v1/admin/settings/logo", logoUpload());
+        selfScoped("GET", "/api/v1/admin/settings/ordering", null);
+        selfScoped("PUT", "/api/v1/admin/settings/ordering", Map.of("employeeCanAdjustStock", true));
         selfScoped("GET", "/api/v1/admin/settings/theme", null);
         selfScoped("PUT", "/api/v1/admin/settings/theme", Map.of("preset", "plum"));
     }
@@ -103,6 +105,14 @@ final class TenantEndpointMatrix {
                 "PATCH", products + "/{id}/availability", Map.of("available", false), s -> new Object[] {s.productB()});
         notFound("DELETE", products + "/{id}", null, s -> new Object[] {s.productB()});
         notFound("PUT", products + "/{id}/option-groups", Map.of("version", 0, "groups", List.of()), s ->
+                new Object[] {s.productB()});
+    }
+
+    static {
+        String stock = "/api/v1/admin/stock";
+        selfScoped("GET", stock, null);
+        selfScoped("GET", stock + "/movements", null);
+        notFound("POST", stock + "/{productId}/adjust", Map.of("type", "RESTOCK", "quantity", 1), s ->
                 new Object[] {s.productB()});
     }
 

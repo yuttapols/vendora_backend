@@ -24,5 +24,7 @@ INSERT INTO app_messages (message_key, locale, category, message) VALUES
     ('validation.dateRange', 'th', 'VALIDATION', 'วันที่เริ่มต้องไม่อยู่หลังวันที่สิ้นสุด'),
     ('validation.dateRange', 'en', 'VALIDATION', 'Start date must not be after end date.'),
     ('validation.cursor', 'th', 'VALIDATION', 'ข้อมูลหน้าถัดไปไม่ถูกต้อง กรุณาโหลดใหม่'),
-    ('validation.cursor', 'en', 'VALIDATION', 'Invalid page cursor. Please reload.')
+    ('validation.cursor', 'en', 'VALIDATION', 'Invalid page cursor. Please reload.'),
+    ('validation.stock.restockPositive', 'th', 'VALIDATION', 'จำนวนที่เติมต้องมากกว่า 0'),
+    ('validation.stock.restockPositive', 'en', 'VALIDATION', 'Restock quantity must be greater than 0.')
 ON CONFLICT (message_key, locale) DO NOTHING;

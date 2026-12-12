@@ -266,6 +266,10 @@ public class Company extends BaseEntity {
         return notifyNewOrderEmail;
     }
 
+    public void setEmployeeCanAdjustStock(boolean employeeCanAdjustStock) {
+        this.employeeCanAdjustStock = employeeCanAdjustStock;
+    }
+
     public boolean isEmployeeCanAdjustStock() {
         return employeeCanAdjustStock;
     }

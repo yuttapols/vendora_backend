@@ -106,6 +106,12 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                         + " SELECT company_id, id, '" + SECRET_OF_B + "', 'SECRET-B', 100, TRUE, 7 FROM categories"
                         + " WHERE company_id = :cid RETURNING id",
                 b);
+        jdbc.sql("INSERT INTO stock_movements (company_id, product_id, qty_change, qty_after, reason, note)"
+                        + " VALUES (:cid, :pid, 7, 7, 'RESTOCK', :s)")
+                .param("cid", b)
+                .param("pid", productB)
+                .param("s", SECRET_OF_B)
+                .update();
         return new Shops(
                 a,
                 b,

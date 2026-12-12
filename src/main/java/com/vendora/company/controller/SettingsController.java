@@ -6,6 +6,7 @@ import com.vendora.common.security.SecurityUtils;
 import com.vendora.company.dto.BusinessHourDto;
 import com.vendora.company.dto.LogoDto;
 import com.vendora.company.dto.OpenStateRequest;
+import com.vendora.company.dto.OrderingSettingsDto;
 import com.vendora.company.dto.PaymentSettingsDto;
 import com.vendora.company.dto.ProfileDto;
 import com.vendora.company.dto.ThemeDto;
@@ -85,6 +86,16 @@ public class SettingsController {
     @PutMapping("/payment")
     public ApiResponse<PaymentSettingsDto> updatePayment(@Valid @RequestBody PaymentSettingsDto body) {
         return ApiResponse.success(settings.updatePayment(SecurityUtils.currentCompanyId(), body), SAVED);
+    }
+
+    @GetMapping("/ordering")
+    public ApiResponse<OrderingSettingsDto> ordering() {
+        return ApiResponse.success(settings.ordering(SecurityUtils.currentCompanyId()));
+    }
+
+    @PutMapping("/ordering")
+    public ApiResponse<OrderingSettingsDto> updateOrdering(@Valid @RequestBody OrderingSettingsDto body) {
+        return ApiResponse.success(settings.updateOrdering(SecurityUtils.currentCompanyId(), body), SAVED);
     }
 
     @GetMapping("/theme")
