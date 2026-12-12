@@ -20,7 +20,7 @@ Session หลักคือ Project Manager (PM) เพราะ agent ย่�
 
 มีแค่ 2 ที่: local และ production ไม่มี UAT หรือ SIT คนที่ทำรันเทสต์และลองโปรแกรมบน local แล้วผู้ใช้เป็นคนตรวจรับขั้นสุดท้าย ส่วน devops ขึ้น production เมื่อผู้ใช้สั่งเท่านั้น (G6)
 
-ไม่มี UX/UI เพราะ frontend เป็นงานของอีกคน
+ไม่มี UX/UI ทีมนี้ทำงาน frontend ใน `../vendora_frontend` ด้วย (ผู้ใช้สั่ง 2026-12-12): Senior Frontend (`frontend`) เขียนโค้ด Frontend Leader (`frontend-lead`) ตรวจและ commit/merge ตามกติกาใน `../vendora_frontend/CLAUDE.md` ทั้งสองเปิดด้วย agent `general-purpose` พร้อมบอกบทบาท
 
 ไม่มี analyst, debugger และ tester (ผู้ใช้ตัดออก 2026-12-12 เพราะเปลือง token) เรื่อง business ผู้ใช้ตัดสินเอง PM ห้ามเดา ให้รวมคำถามแล้วถามครั้งเดียว การลองฟอร์มใช้เทสต์อัตโนมัติในเบราว์เซอร์แทน agent
 
@@ -71,9 +71,9 @@ PM เขียนคนเดียวด้วย `python3 .claude/skills/team
 - `role backend-lead working "ออกแบบ API" VDR-201` ใส่เลขงานทุกครั้งที่มอบ เพื่อให้เห็นว่าใครถืองานอะไรและถือมานานเท่าไร หนึ่งคนถือหนึ่งงาน
 - ตอนแตกงานใส่ `brief`, `addstep` ทุกขั้น และใส่เลขงานท้าย `log` ผู้ใช้กดตัวละครหรือแถวงานเพื่อดูข้อมูลนี้
 - ตารางงานแบ่งเป็น Backend, Frontend และ DevOps ตอนเพิ่มงานด้วย `newtask` ให้ใส่ AREA (`backend`, `frontend`, `devops`) ต่อท้ายเสมอ
-- กระดานแบ่งตาม repo ฝั่ง frontend มี Frontend Leader (`frontend-lead`) และ Senior Frontend (`frontend`) เป็นงานของ session หน้าบ้าน ห้ามขึ้นสถานะว่ากำลังทำถ้าไม่มีใครทำจริง
+- กระดานแบ่งตาม repo ฝั่ง frontend มี Frontend Leader (`frontend-lead`) และ Senior Frontend (`frontend`) ทีมนี้เป็นคนทำ ห้ามขึ้นสถานะว่ากำลังทำถ้าไม่มีใครทำจริง
 - เรื่องที่ต้องยืนยันในแชต สั่ง `chat N` ต่อจาก `help` การ์ดจะบอกให้ไปตอบในแชตแทนปุ่มตอบ
-- งาน frontend เป็นของอีกคน ทีมนี้ไม่มอบและไม่แก้ สถานะที่ session หน้าบ้านลงไว้มาก่อน งานที่ยังไม่มีใครลงสถานะ `serve.py` ดูจาก git ใน `../vendora_frontend` ให้ (อ่านอย่างเดียว) ถ้าเปิดไฟล์ตรง ๆ ให้สั่ง `front`
+- งาน frontend PM มอบให้ `frontend` และ `frontend-lead` แบบเดียวกับฝั่ง backend งานที่ยังไม่มีใครลงสถานะ `serve.py` ดูจาก git ใน `../vendora_frontend` ให้ ถ้าเปิดไฟล์ตรง ๆ ให้สั่ง `front`
 - สถานะตำแหน่ง: idle, working, passed, returned, blocked, locked สั่ง `passed` แล้วกระดานจะปลดงานออกจากมือและขึ้นว่า "ว่าง" คนนั้นเดินไปมุมพัก
 - สถานะงาน: wait, doing, review (ทำเสร็จแล้ว รอตรวจ), done, blocked
 
@@ -124,7 +124,7 @@ counts: {important: 0, minor: 2}
 
 - ลบข้อมูล ไฟล์ของผู้ใช้ หรือประวัติ git
 - push หรือส่งงานออกนอกเครื่อง ยกเว้นการโหลดจาก Maven Central และ npm, และ Cloudinary ผ่าน live test
-- แตะโปรเจกต์อื่น, `vendora_document`, `vendora_frontend` (อ่านได้) หรือ container นอก `vendora-dev` (ยกเว้น container ชั่วคราวเพื่อทดสอบตาม `CLAUDE.md` ซึ่งต้องลบทิ้งทุกครั้ง PM เช็ก container, volume, network และ image ก่อน merge)
+- แตะโปรเจกต์อื่น, `vendora_document` (อ่านได้) หรือ container นอก `vendora-dev` (ยกเว้น container ชั่วคราวเพื่อทดสอบตาม `CLAUDE.md` ซึ่งต้องลบทิ้งทุกครั้ง PM เช็ก container, volume, network และ image ก่อน merge)
 - พิมพ์หรือ commit ค่าใน `.env`
 - ใช้พอร์ตนอกรายการ: 5433, 6380, 1026, 8026 (dev) 18080, 18081 (ทดสอบ), 18090 (กระดาน) และพอร์ตที่ Docker สุ่มให้บน 127.0.0.1 สำหรับ container ชั่วคราว
 - ปิดโปรแกรมที่ตัวเองไม่ได้เปิด
