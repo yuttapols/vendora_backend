@@ -5,9 +5,10 @@ board.py task ID STATUS [RESULT] | newtask ID ITERATION TITLE OWNER
 board.py brief TASK DETAIL DONE_WHEN | addstep TASK ROLE TEXT | step TASK NUMBER STATUS
 board.py meet TOPIC ROLE [ROLE...] | endmeet
 board.py ask TEXT ASSUMPTION | answer NUMBER TEXT
-board.py help ROLE TEXT | pass NUMBER | reply NUMBER TEXT   (lead, then pm, then you)
+board.py help ROLE TEXT [HOW_TO_SOLVE [TASK]] | pass NUMBER | reply NUMBER TEXT   (lead, then pm, then you)
 board.py bug ROLE TEXT | assign NUMBER ROLE TEXT   (checker tells the lead, the lead orders the fix)
-board.py front   (reads commits of ../vendora_frontend, never writes there)"""
+board.py front   (reads commits of ../vendora_frontend, never writes there)
+board.py listen   (waits for an order typed on the board, prints it and ends) | order ID got|doing|done|ask [REPLY]"""
 import datetime
 import json
 import os
@@ -15,14 +16,18 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 
 FILE = pathlib.Path(__file__).resolve().parents[3] / ".team" / "board-data.js"
 PREFIX = "window.BOARD="
+INBOX = FILE.with_name("inbox.jsonl")
+ALIVE = FILE.with_name("pm-alive")
 FRONT = pathlib.Path(__file__).resolve().parents[4] / "vendora_frontend"
 ROLES = {"pm", "analyst", "architect", "database-engineer", "programmer", "debugger",
          "reviewer", "security", "tester", "devops", "frontend"}
 STATES = {"idle", "working", "passed", "returned", "blocked", "locked"}
 STATUSES = {"wait", "doing", "done", "blocked"}
+ORDERS = {"got", "doing", "done", "ask"}
 
 
 def git(*args):
@@ -64,8 +69,28 @@ def free(old, task, now):
     return {"state": "idle", "note": "", "task": None, "last": task or old.get("task") or old.get("last"), "since": now}
 
 
+def load():
+    return json.loads(FILE.read_text()[len(PREFIX):]) if FILE.exists() else {}
+
+
+# The page shows "PM is listening" while this loop touches the file.
+def listen():
+    while True:
+        ALIVE.parent.mkdir(exist_ok=True)
+        ALIVE.touch()
+        known = load().get("orders", {})
+        rows = [json.loads(line) for line in INBOX.read_text().splitlines()] if INBOX.exists() else []
+        new = [r for r in rows if r["id"] not in known]
+        if new:
+            print(json.dumps(new, ensure_ascii=False, indent=1))
+            return
+        time.sleep(1)
+
+
 def main(cmd, *a):
-    b = json.loads(FILE.read_text()[len(PREFIX):]) if FILE.exists() else {}
+    if cmd == "listen":
+        return listen()
+    b = load()
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     if cmd == "now":
         b["now"] = dict(zip(("job", "title", "route", "step"), a))
@@ -120,8 +145,9 @@ def main(cmd, *a):
         role = b["roles"][a[0]]
         level = {"architect": "pm", "pm": "you"}.get(a[0], "lead")
         b.setdefault("helps", []).append(
-            {"who": a[0], "text": a[1], "level": level, "task": role.get("task"), "at": now})
-        role["state"] = "blocked"
+            {"who": a[0], "text": a[1], "how": a[2] if len(a) > 2 else "", "level": level,
+             "task": a[3] if len(a) > 3 else role.get("task") or role.get("last"), "at": now})
+        role.update(state="blocked", task=b["helps"][-1]["task"], note=a[1])
         print("help number", len(b["helps"]), "waits for", level)
     elif cmd == "pass":
         ask = b["helps"][int(a[0]) - 1]
@@ -134,6 +160,11 @@ def main(cmd, *a):
             b["roles"][ask["who"]]["state"] = "working"
     elif cmd == "front":
         front(b, now)
+    elif cmd == "order" and a[1] in ORDERS:
+        order = b.setdefault("orders", {}).setdefault(a[0], {})
+        order.update(state=a[1], at=now)
+        if len(a) > 2:
+            order["reply"] = a[2]
     elif cmd == "ask":
         b.setdefault("questions", []).append({"text": a[0], "assumption": a[1]})
     elif cmd == "answer":

@@ -30,9 +30,12 @@ ul{list-style:none;padding:0;margin:0}li{padding:10px 0;border-bottom:1px solid 
 dialog{width:min(720px,calc(100vw - 32px));max-height:85vh;overflow:auto;padding:24px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink)}dialog::backdrop{background:rgba(8,10,13,.7)}
 #dx{float:right;margin:0 0 8px 12px}dialog h3{font-size:17px;margin-block:20px 4px}li{display:flow-root}li b{float:right;margin-left:12px;font-weight:500}
 .go{border:0;padding:0;min-height:32px;text-align:start;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--dim)}
-#hand{margin-top:16px;padding:14px 18px;border-radius:12px;background:#5a1f1c;color:#fff}#hand b{font-size:18px}#hand p{margin-top:4px}
+#hand{margin-top:16px;padding:14px 18px;border-radius:12px;background:#5a1f1c;color:#fff}#hand>b{font-size:18px}.need{padding:12px 0}.need h3{margin-block:8px 2px;font-size:17px}.need ol{margin:0 0 12px;padding-left:22px}.need ol li{display:list-item;padding:3px 0;border:0}.need code{font:14px/1.5 ui-monospace,Menlo,monospace;background:rgba(0,0,0,.35);padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}#hand .need{border-top:1px solid #8a4a45;margin-top:10px}#hand .dim{color:#f0c9c5}#hand button{border-color:#d99b95;background:#fff;color:#3a1210;font-weight:600}#db .need{border:1px solid var(--gold);border-radius:10px;padding:12px 16px;margin-block:12px}#db .need h3:first-child{margin-top:0}
+textarea{display:block;width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;resize:vertical}textarea::placeholder{color:var(--dim)}
+.send{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:10px}#ob{background:var(--blue);border-color:var(--blue);color:#0c1220;font-weight:600}#orders{margin-top:12px}#orders .t{white-space:pre-wrap;overflow-wrap:anywhere}
 </style></head><body>
 <header><h1>กระดานทีม Vendora</h1><p id="now">กำลังโหลดสถานะ…</p><p id="live"></p><div id="hand" role="status" hidden></div></header>
+<section id="cmd"><h2><label for="ot">สั่งงาน PM</label></h2><form id="of"><textarea id="ot" rows="3" maxlength="4000" placeholder="พิมพ์งานที่อยากให้ทีมทำ แล้ว PM จะแจกงานต่อ" aria-describedby="os"></textarea><div class="send"><p class="dim" id="os" role="status"></p><button id="ob">ส่งให้ PM</button></div></form><ul id="orders"></ul></section>
 <section class="flow"><nav><button id="vo" aria-pressed="true">ออฟฟิศ</button><button id="vf" aria-pressed="false">ผังงาน</button><button id="demo">ลองเรียกประชุม</button></nav>
 <div id="office"><div class="scroll" tabindex="0" aria-label="ออฟฟิศของทีม"><canvas id="cv" width="1400" height="800" role="img" aria-label="ออฟฟิศจำลอง สถานะเดียวกับในผังงาน"></canvas></div>
 <p class="dim" id="pick">คนที่มีงานนั่งที่โต๊ะ คนที่ว่างพักได้ตามสบาย พอมีงานจะเดินกลับมานั่งหน้าคอม กดที่ตัวละครเพื่อดูรายละเอียดงานที่ถือ</p></div>
@@ -63,10 +66,16 @@ const hold=()=>{const C={working:'doing',passed:'done',returned:'blocked',blocke
 setInterval(()=>hold(),30000);setInterval(()=>settle(),2000);
 let log=[],open=null;
 const sec=(h,b)=>b?`<h3>${h}</h3>${b}`:'';
+// Steps are separated by line breaks; text in `backticks` is a command to copy.
+const how=s=>s?`<ol>${esc(s).split('\n').filter(Boolean).map(l=>`<li>${l.replace(/&#96;(.+?)&#96;|`(.+?)`/g,(_,a,b)=>`<code>${a||b}</code>`)}</li>`).join('')}</ol>`:'<p>ตอบคำถามนี้ให้ PM</p>';
+const WAIT={lead:'รอ Lead ตอบ',pm:'รอ PM ตอบ',you:'รอคุณจัดการ'};
+const card=h=>`<div class="need"><h3>${esc(N[h.who]?.[0]||h.who)} ต้องการความช่วยเหลือ</h3><p>${esc(h.text)}</p><p class="dim">งาน ${esc(h.task)} · ${WAIT[h.level]||''} · ${ago(h.at)}แล้ว</p>${h.level==='you'?`<h3>จัดการยังไง</h3>${how(h.how)}<button data-a="${esc(h.n)}">ตอบเรื่องนี้</button>`:''}</div>`;
+const need=(id,who)=>helps.filter(h=>who?h.who===who||who==='pm'&&h.level==='you':h.task===id).map(card).join('');
+const answer=e=>{const b=e.target.closest('[data-a]');if(!b)return;const h=helps.find(x=>x.n==b.dataset.a);if($('dlg').open)$('dlg').close();$('ot').value=`ตอบเรื่อง "${h.text}" (${N[h.who]?.[0]||h.who}, ${h.task}): `;$('ot').scrollIntoView({block:'center'});$('ot').focus();$('ot').setSelectionRange(9999,9999)};
 const detail=(id,who)=>{const t=tasks.find(x=>x.id===id);if(!t)return;open=[id,who];
 const r=roles[who],H=Object.keys(N).filter(k=>roles[k]?.task===id),C={working:'doing',passed:'done',returned:'blocked',blocked:'blocked'},L=log.filter(x=>x.task===id).reverse();
 $('dt').textContent=`${id} ${t.title}`;
-$('db').innerHTML=`<p class="dim">${esc(t.iteration)} · <span class="${T[t.status]?t.status:'wait'}">${T[t.status]||'รอ'}</span>${t.result?' · '+esc(t.result):''}</p>`
+$('db').innerHTML=need(id,who)+`<p class="dim">${esc(t.iteration)} · <span class="${T[t.status]?t.status:'wait'}">${T[t.status]||'รอ'}</span>${t.result?' · '+esc(t.result):''}</p>`
 +(r?sec(`${N[who][0]} กำลังทำอะไร`,`<p>${esc(r.note)} · ถือมาแล้ว ${ago(r.since)}</p>${r.urgent?`<p class="blocked">PM เร่ง: ${esc(r.urgent)}</p>`:''}`):'')
 +sec('รายละเอียด',t.brief&&`<p>${esc(t.brief)}</p>`)+sec('เสร็จเมื่อ',t.dod&&`<p>${esc(t.dod)}</p>`)
 +sec('ขั้นตอน',t.steps?.length&&`<ul>${t.steps.map(x=>`<li><b class="${T[x.status]?x.status:'wait'}">${T[x.status]||'รอ'}</b>${esc(x.text)}<small>${esc(N[x.who]?.[0]||x.who)}</small></li>`).join('')}</ul>`)
@@ -75,6 +84,7 @@ $('db').innerHTML=`<p class="dim">${esc(t.iteration)} · <span class="${T[t.stat
 +(t.brief||t.steps?.length||H.length||L.length?'':'<p class="dim">งานนี้ยังไม่มีรายละเอียด PM จะเติมเมื่อเริ่มแตกงาน</p>');
 if(!$('dlg').open)$('dlg').showModal()};
 $('dx').onclick=()=>$('dlg').close();$('dlg').onclose=()=>open=null;$('dlg').onclick=e=>{if(e.target===$('dlg'))$('dlg').close()};
+$('db').addEventListener('click',answer);$('hand').addEventListener('click',answer);
 for(const i of ['hold','rows'])$(i).onclick=e=>{const b=e.target.closest('[data-t]');if(b)detail(b.dataset.t,b.dataset.r)};
 const time=s=>{const d=new Date(s);return isNaN(d)?'':d.toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})};
 flow();
@@ -108,7 +118,7 @@ const plant=(x,y)=>{box(x-10,y-14,20,16,'#b5653a');box(x-16,y-34,32,14,'#3c8f58'
 const person=(id,a,t)=>{const[h,c]=LOOK[id]||['#2b2b2b','#e8c15a'],sk=SKIN[ids.indexOf(id)%3]||SKIN[0],walk=a.q.length,st=walk?Math.floor(t/130)%2:0,sit=!walk&&a.k==='desk'&&(roles[id]||{}).state==='working',[x,y]=a.p,b=walk?-st*2:sit?Math.floor(t/260)%2:0,o=x-18,u=y-50+b;
 g.fillStyle='rgba(0,0,0,.28)';g.beginPath();g.ellipse(x,y,16,5,0,0,7);g.fill();
 box(o+9,u+36,7,walk&&st?9:13-b,'#2a3040');box(o+20,u+36,7,walk&&!st?9:13-b,'#2a3040');
-box(o+6,u+21,24,17,c);const up=!walk&&(id==='pm'&&helps.some(h=>h.level==='you')||a.k.startsWith('ask-'));box(o+2,u+22,5,13,c);box(o+2,u+34,5,4,sk);if(up){const q=Math.floor(t/300)%2*3;box(o+31,u+2-q,5,22+q,c);box(o+31,u-5-q,5,7,sk)}else{box(o+29,u+22,5,13,c);box(o+29,u+34,5,4,sk)}
+box(o+6,u+21,24,17,c);const up=!walk&&(helps.some(h=>h.level==='you'&&(h.who===id||id==='pm'))||a.k.startsWith('ask-'));box(o+2,u+22,5,13,c);box(o+2,u+34,5,4,sk);if(up){const q=Math.floor(t/300)%2*3;box(o+31,u+2-q,5,22+q,c);box(o+31,u-5-q,5,7,sk)}else{box(o+29,u+22,5,13,c);box(o+29,u+34,5,4,sk)}
 box(o+6,u+3,24,18,sk);box(o+5,u-2,26,8,h);box(o+5,u+4,4,9,h);box(o+27,u+4,4,9,h);
 const bl=Math.floor(t/140+ids.indexOf(id)*7)%26===0;box(o+12,u+(bl?13:11),4,bl?1:4,'#20242c');box(o+21,u+(bl?13:11),4,bl?1:4,'#20242c')};
 const nap=(id,[x,y],t)=>{const[h,c]=LOOK[id],sk=SKIN[ids.indexOf(id)%3];box(x-36,y-24,20,18,sk);box(x-38,y-26,8,20,h);box(x-24,y-17,5,2,'#20242c');box(x-16,y-26,56,22,c);const n=Math.floor(t/600)%3;for(let i=0;i<=n;i++)txt('z',x-18+i*9,y-34-i*8,'#f7f5ef',12+i*2,700)};
@@ -121,7 +131,7 @@ box(x-62,y-8,124,14,'#c08a55');box(x-62,y+6,124,30,'#94653a');box(x-56,y+10,34,2
 box(x+8,y-30,44,26,'#23272f');box(x+11,y-27,38,19,on?'#79b8ff':'#39404c');if(on){box(x+14,y-23,20,2,'#eaf4ff');box(x+14,y-18,28,2,'#eaf4ff');box(x+14,y-13,14,2,'#eaf4ff')}box(x+26,y-5,8,4,'#23272f');box(x-50,y-14,10,8,'#e9e4d8')};
 const tag=(id,a)=>{const s=(roles[id]||{}).state||'idle',c={working:'#6ea0ff',passed:'#4fce8b',returned:'#ff7b7b',blocked:'#ff7b7b'}[s]||'#8c95a3',n=a.k==='meet'?SHORT[ids.indexOf(id)]:a.k.startsWith('rest')?SHORT[ids.indexOf(id)]+' · ว่าง':N[id][0],[x,y]=a.p,dk=a.k==='desk'&&!a.q.length,ny=dk?y+54:y+17;
 g.font='600 14px system-ui,"Noto Sans Thai",Thonburi,sans-serif';const w=g.measureText(n).width+26;g.fillStyle='rgba(18,21,27,.86)';g.beginPath();g.roundRect(x-w/2,ny-13,w,20,10);g.fill();g.fillStyle=c;g.beginPath();g.arc(x-w/2+11,ny-3,4,0,7);g.fill();txt(n,x+7,ny+2,'#f1f3f5',14,600);
-const R=roles[id],hh=helps.find(h=>h.who===id&&a.k.startsWith('ask-')&&!a.q.length||id==='pm'&&h.level==='you'&&dk);const od=id==='architect'&&ordering()&&a.k.startsWith('ask-')&&!a.q.length;if(od||hh||dk&&R?.note){g.font='500 14px system-ui,"Noto Sans Thai",Thonburi,sans-serif';const m=fit(od?'สั่งงาน: '+order.text:hh?(id==='pm'?'ยกมือ: ':hh.kind==='bug'?'เจอบั๊ก: ':'ขอถาม: ')+hh.text:R.urgent?'PM เร่ง: '+R.urgent:(R.task?R.task+' · ':'')+R.note,185),q=g.measureText(m).width+20;g.fillStyle=hh||od?'#ffe08a':R.urgent?'#ffd0c9':'#f7f5ef';g.beginPath();g.roundRect(x-q/2,y-88,q,25,7);g.fill();g.beginPath();g.moveTo(x-6,y-64);g.lineTo(x+6,y-64);g.lineTo(x,y-57);g.fill();txt(m,x,y-70,'#20242c',14)}};
+const R=roles[id],hh=helps.find(h=>h.who===id&&a.k.startsWith('ask-')&&!a.q.length||(id==='pm'||h.who===id)&&h.level==='you'&&dk);const od=id==='architect'&&ordering()&&a.k.startsWith('ask-')&&!a.q.length;if(od||hh||dk&&R?.note){g.font='500 14px system-ui,"Noto Sans Thai",Thonburi,sans-serif';const m=fit(od?'สั่งงาน: '+order.text:hh?(hh.level==='you'?'ยกมือ: ':hh.kind==='bug'?'เจอบั๊ก: ':'ขอถาม: ')+hh.text:R.urgent?'PM เร่ง: '+R.urgent:(R.task?R.task+' · ':'')+R.note,185),q=g.measureText(m).width+20;g.fillStyle=hh||od?'#ffe08a':R.urgent?'#ffd0c9':'#f7f5ef';g.beginPath();g.roundRect(x-q/2,y-88,q,25,7);g.fill();g.beginPath();g.moveTo(x-6,y-64);g.lineTo(x+6,y-64);g.lineTo(x,y-57);g.fill();txt(m,x,y-70,'#20242c',14)}};
 const draw=t=>{g.setTransform(dpr,0,0,dpr,0,0);box(0,0,1400,800,'#c9a377');g.fillStyle='rgba(90,55,25,.13)';for(let y=0;y<800;y+=24){g.fillRect(0,y,1400,2);for(let x=(y/24%2)*70;x<1400;x+=140)g.fillRect(x,y,2,24)}
 box(980,20,400,355,'#5f7694');g.fillStyle='rgba(255,255,255,.05)';for(let x=980;x<1380;x+=40)g.fillRect(x,20,20,355);
 box(980,455,400,325,'#7f9c78');
@@ -134,20 +144,29 @@ D.sort((a,b)=>a[0]-b[0]).forEach(d=>d[1]());
 for(const id of ids)tag(id,A[id]);g.fillStyle='rgba(18,21,27,.86)';g.beginPath();g.roundRect(742,rowY(3)+41,56,20,10);g.fill();txt('คุณ',770,rowY(3)+56,'#e8c15a',14,600);
 if(m){const w=m.who.filter(i=>A[i]&&!A[i].q.length&&A[i].k==='meet');if(w.length){const[x,y]=A[w[Math.floor(t/1800)%w.length]].p;g.fillStyle='#f7f5ef';g.beginPath();g.roundRect(x-18,y-82,36,20,8);g.fill();for(let i=0;i<3;i++){g.globalAlpha=Math.floor(t/250)%3===i?1:.35;box(x-11+i*9,y-74,4,4,'#20242c')}g.globalAlpha=1}}};
 let t0=0;const tick=t=>{const dt=Math.min(50,t-t0);t0=t;let arrived=false;for(const id of ids){const a=A[id];let d=dt*.17;while(a.q.length&&d>0){const[x,y]=a.q[0],dx=x-a.p[0],dy=y-a.p[1],l=Math.hypot(dx,dy);if(l<=d){a.p=[x,y];a.q.shift();d-=l;if(!a.q.length)arrived=true}else{a.p=[a.p[0]+dx/l*d,a.p[1]+dy/l*d];d=0}}}if(arrived)settle();draw(t);requestAnimationFrame(tick)};requestAnimationFrame(tick);
-cv.onclick=e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*1400/b.width,y=(e.clientY-b.top)*800/b.height,id=ids.find(i=>Math.abs(A[i].p[0]-x)<45&&y>A[i].p[1]-60&&y<A[i].p[1]+62);if(id){const r=roles[id]||{};if(r.task)detail(r.task,id);else if(r.last)detail(r.last);$('pick').textContent=`${N[id][0]}: ${S[r.state]||S.idle}${r.task?' · ถือ '+r.task:' · ไม่มีงานในมือ'+(doing(A[id])?' · '+REST[A[id].slot].t:'')+(r.last?' · งานล่าสุด '+r.last:'')}${r.note?' · '+r.note:''}${r.urgent?' · PM เร่ง: '+r.urgent:''}`}};
+cv.onclick=e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*1400/b.width,y=(e.clientY-b.top)*800/b.height,id=ids.find(i=>Math.abs(A[i].p[0]-x)<45&&y>A[i].p[1]-60&&y<A[i].p[1]+62);if(id){const r=roles[id]||{};const h=helps.find(h=>h.who===id)||id==='pm'&&helps.find(h=>h.level==='you'),k=h?.task||r.task;if(k)detail(k,id);else if(r.last)detail(r.last);$('pick').textContent=`${N[id][0]}: ${S[r.state]||S.idle}${r.task?' · ถือ '+r.task:' · ไม่มีงานในมือ'+(doing(A[id])?' · '+REST[A[id].slot].t:'')+(r.last?' · งานล่าสุด '+r.last:'')}${r.note?' · '+r.note:''}${r.urgent?' · PM เร่ง: '+r.urgent:''}`}};
 const view=o=>{$('office').hidden=!o;$('chart').hidden=o;$('vo').setAttribute('aria-pressed',o);$('vf').setAttribute('aria-pressed',!o);$('demo').hidden=!o};$('vo').onclick=()=>view(true);$('vf').onclick=()=>view(false);
 $('demo').onclick=()=>{if(demo)return;demo={topic:'ตัวอย่างการประชุม',who:ids};$('demo').disabled=true;settle();setTimeout(()=>{demo=null;$('demo').disabled=false;settle()},25000)};
 let last='';
 const show=b=>{const m=b.now;$('now').textContent=m?`${m.job}: ${m.title} · เส้นทาง ${m.route} · ${m.step}`:'ยังไม่มีงานที่กำลังทำ';
 $('live').textContent='อัปเดตล่าสุด '+time(b.updatedAt)+' หน้านี้อ่านข้อมูลใหม่เองทุก 3 วินาที';
-roles=b.roles||{};meeting=b.meeting||null;order=b.order||null;helps=(b.helps||[]).filter(h=>!h.answer);
+roles=b.roles||{};meeting=b.meeting||null;order=b.order||null;helps=(b.helps||[]).map((h,n)=>({...h,n})).filter(h=>!h.answer);
 const L={lead:'รอ Lead ตอบ',pm:'รอ PM ตอบ',you:'รอคุณตอบ'},Y=helps.filter(h=>h.level==='you');$('hand').hidden=!Y.length;document.title=(Y.length?'(ยกมือ) ':'')+'กระดานทีม Vendora';
-$('hand').innerHTML=Y.map(h=>`<b>PM ยกมือ: ${esc(h.text)}</b><p>${N[h.who]?.[0]||esc(h.who)} ติดงาน ${esc(h.task)} รอมาแล้ว ${ago(h.at)} ตอบในแชต Claude ได้เลย</p>`).join('');
+$('hand').innerHTML=`<b>มี ${Y.length} เรื่องรอคุณจัดการ</b>`+Y.map(card).join('');
 $('help').innerHTML=[...(b.helps||[])].reverse().map(h=>`<li><b class="${h.answer?'done':'blocked'}">${h.answer?'ได้คำตอบแล้ว':L[h.level]}</b>${esc(h.text)}<small>${N[h.who]?.[0]||esc(h.who)} · ${esc(h.task)} · ${time(h.at)}${h.answer?' · คำตอบ: '+esc(h.answer):''}</small></li>`).join('')||'<li class="dim">ไม่มีใครติดอะไร</li>';flow();settle();tasks=Object.entries(b.tasks||{}).map(([id,t])=>({id,...t}));list();hold();log=b.log||[];if(open)detail(...open);
 $('qs').innerHTML=(b.questions||[]).map(x=>`<li>${esc(x.text)}<small>${x.answer?'คำตอบ: '+esc(x.answer):'ระหว่างนี้ทำแบบนี้ก่อน: '+esc(x.assumption)}</small></li>`).join('')||'<li class="dim">ไม่มีคำถามค้าง</li>';
 $('log').innerHTML=(b.log||[]).slice(-15).reverse().map(x=>`<li>${esc(x.text)}<small>${esc(x.who)} · ${time(x.at)}</small></li>`).join('')||'<li class="dim">ยังไม่มีความเคลื่อนไหว</li>'};
+// Orders to the PM. They need serve.py: a page opened as a file cannot send anything.
+const O={sent:['รอ PM รับ','wait'],got:['PM รับแล้ว','doing'],doing:['กำลังทำ','doing'],done:['เสร็จ','done'],ask:['PM ถามกลับ','blocked']};let sending=false,note='',lastOrders='';
+const orders=()=>{const on=!!window.TOKEN,st=window.BOARD?.orders||{},k=JSON.stringify([window.INBOX,st]);$('ot').disabled=!on;$('ob').disabled=!on||sending;
+const m=note||(on?window.PM_ALIVE?'PM กำลังรอรับคำสั่ง':'PM ยังไม่ว่างรับคำสั่ง ส่งได้เลย คำสั่งจะรอในคิว':'หน้านี้เปิดจากไฟล์จึงส่งคำสั่งไม่ได้ ให้เปิดที่ http://127.0.0.1:18090/');if($('os').textContent!==m)$('os').textContent=m;
+if(k===lastOrders)return;lastOrders=k;$('orders').innerHTML=[...(window.INBOX||[])].reverse().slice(0,8).map(x=>{const s=st[x.id]||{},[t,c]=O[s.state]||O.sent;return`<li><b class="${c}">${t}</b><span class="t">${esc(x.text)}</span><small>${time(x.at)}${s.reply?' · PM: '+esc(s.reply):''}</small></li>`}).join('')};
+$('of').onsubmit=async e=>{e.preventDefault();const text=$('ot').value.trim();if(!text||sending)return;sending=true;note='กำลังส่ง…';orders();
+try{const r=await fetch('/order',{method:'POST',headers:{'Content-Type':'application/json','X-Board-Token':window.TOKEN},body:JSON.stringify({text})});if(r.status===403){note='หน้านี้เก่าแล้ว ให้รีเฟรชแล้วส่งใหม่'}else if(!r.ok)throw 0;else{$('ot').value='';note='ส่งแล้ว';setTimeout(()=>{note='';orders()},4000)}}catch{note='ส่งไม่ได้ ข้อความยังอยู่ในช่อง ตรวจว่า serve.py ยังเปิดอยู่แล้วลองใหม่'}
+sending=false;orders();pull()};
+$('ot').onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.isComposing)$('of').requestSubmit()};
 const pull=()=>{const e=document.createElement('script');e.src='../../../.team/board-data.js?'+Date.now();
-e.onload=()=>{e.remove();const j=JSON.stringify(window.BOARD);if(j!==last){last=j;show(window.BOARD)}};
+e.onload=()=>{e.remove();orders();const j=JSON.stringify(window.BOARD);if(j!==last){last=j;show(window.BOARD)}};
 e.onerror=()=>{e.remove();if(!last)$('now').textContent='ยังไม่มีข้อมูล สั่งงานทีมด้วย /team ก่อน'};document.head.append(e)};
-pull();setInterval(pull,3000);
+orders();pull();setInterval(pull,3000);
 }</script></body></html>
