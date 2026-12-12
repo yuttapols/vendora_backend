@@ -39,9 +39,10 @@ def git(*args):
 
 def front(b, now):
     moves = (line.split(" ", 1) for line in git("log", "-g", "--date=iso-strict", "--format=%gd %gs").splitlines())
-    since = next((at[6:-1] for at, what in moves if what.startswith("checkout:")), now)
+    switched = next((at[6:-1].replace("Z", "+00:00") for at, what in moves if what.startswith("checkout:")), None)
     current = re.search(r"VDR-\d+", git("branch", "--show-current"))
     current = current.group() if current else None
+    open_tasks = set(re.findall(r"^branch refs/heads/.*?(VDR-\d+)", git("worktree", "list", "--porcelain"), re.M))
     commits = {}
     for line in git("log", "--all", "--reverse", "--format=%h %s").splitlines():
         for task in re.findall(r"VDR-\d+", line):
@@ -49,28 +50,32 @@ def front(b, now):
     for task, t in b["tasks"].items():
         if t["owner"] != "frontend" or not task.startswith("VDR-"):
             continue
-        t["status"] = "doing" if task == current else "done" if task in commits else "wait"
+        t["status"] = "doing" if task == current or task in open_tasks and t["status"] == "doing" else "done" if task in commits else "wait"
         t["result"] = "commit " + commits[task] if task in commits else ""
+    # What the frontend PM posted after the last branch switch is newer than git.
+    posted = b["roles"].get("frontend", {}).get("at")
+    if posted and (not switched or datetime.datetime.fromisoformat(posted) >= datetime.datetime.fromisoformat(switched)):
+        return
     busy = current in b["tasks"]
     b["roles"]["frontend"] = {
         "state": "working" if busy else "idle",
         "note": "branch ปัจจุบันใน git" if busy else "",
         "task": current if busy else None,
-        "since": since,
+        "since": switched or now,
     }
 
 
 def start(b, role, note, task, now):
     old = b.setdefault("roles", {}).get(role, {})
     since = old["since"] if old.get("task") == task and "since" in old else now
-    b["roles"][role] = {"state": "working", "note": note, "task": task, "since": since}
+    b["roles"][role] = {"state": "working", "note": note, "task": task, "since": since, "at": now}
     if role != "pm":
         b["tasks"][task]["owner"] = role
 
 
 # Passed work is no longer in hand: the role is free and only remembers its last task.
 def free(old, task, now):
-    return {"state": "idle", "note": "", "task": None, "last": task or old.get("task") or old.get("last"), "since": now}
+    return {"state": "idle", "note": "", "task": None, "last": task or old.get("task") or old.get("last"), "since": now, "at": now}
 
 
 def load():
@@ -105,7 +110,7 @@ def main(cmd, *a):
     elif cmd == "role" and a[0] in ROLES and a[1] in STATES:
         old = b.setdefault("roles", {}).get(a[0], {})
         task = a[3] if len(a) > 3 else None if a[1] in ("idle", "locked") else old.get("task")
-        new = {"state": a[1], "note": a[2], "task": task}
+        new = {"state": a[1], "note": a[2], "task": task, "at": now}
         new["since"] = old["since"] if task and task == old.get("task") and "since" in old else now
         if a[1] == "working" and old.get("urgent"):
             new["urgent"] = old["urgent"]
@@ -142,7 +147,7 @@ def main(cmd, *a):
         role = b["roles"][a[0]]
         b.setdefault("helps", []).append(
             {"kind": "bug", "who": a[0], "text": a[1], "level": "lead", "task": role.get("task") or role.get("last"), "at": now})
-        role["state"] = "returned"
+        role.update(state="returned", at=now)
         print("bug number", len(b["helps"]), "waits for lead")
     elif cmd == "assign" and a[1] in ROLES:
         ask = b["helps"][int(a[0]) - 1]
@@ -156,7 +161,7 @@ def main(cmd, *a):
         b.setdefault("helps", []).append(
             {"who": a[0], "text": a[1], "how": a[2] if len(a) > 2 else "", "level": level,
              "task": a[3] if len(a) > 3 else role.get("task") or role.get("last"), "at": now})
-        role.update(state="blocked", task=b["helps"][-1]["task"], note=a[1])
+        role.update(state="blocked", task=b["helps"][-1]["task"], note=a[1], at=now)
         print("help number", len(b["helps"]), "waits for", level)
     elif cmd == "pass":
         ask = b["helps"][int(a[0]) - 1]
