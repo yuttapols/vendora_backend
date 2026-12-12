@@ -9,6 +9,7 @@ target/
 !.env.*.example
 deploy/backups/
 deploy/caddy-root.crt
+deploy/backup-public.pem
 .superpowers/
 uploads/
 .team/
