@@ -4,9 +4,11 @@ import com.vendora.catalog.dto.AvailabilityDto;
 import com.vendora.catalog.dto.AvailabilityRequest;
 import com.vendora.catalog.dto.BulkRequest;
 import com.vendora.catalog.dto.BulkResult;
+import com.vendora.catalog.dto.OptionGroupsRequest;
 import com.vendora.catalog.dto.ProductDto;
 import com.vendora.catalog.dto.ProductFilter;
 import com.vendora.catalog.dto.ProductRequest;
+import com.vendora.catalog.service.OptionGroupService;
 import com.vendora.catalog.service.ProductService;
 import com.vendora.common.response.ApiResponse;
 import com.vendora.common.response.MessageKey;
@@ -35,9 +37,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProductController {
 
     private final ProductService products;
+    private final OptionGroupService optionGroups;
 
-    public ProductController(ProductService products) {
+    public ProductController(ProductService products, OptionGroupService optionGroups) {
         this.products = products;
+        this.optionGroups = optionGroups;
     }
 
     @GetMapping
@@ -86,6 +90,14 @@ public class ProductController {
             @PathVariable Long id, @Valid @RequestBody AvailabilityRequest body) {
         return ApiResponse.success(
                 products.setAvailability(TenantContext.require(), id, body.available()),
+                MessageKey.of("success.saved"));
+    }
+
+    @PutMapping("/{id}/option-groups")
+    public ApiResponse<ProductDto> replaceOptionGroups(
+            @PathVariable Long id, @Valid @RequestBody OptionGroupsRequest body) {
+        return ApiResponse.success(
+                optionGroups.replace(TenantContext.require(), id, body.version(), body.groups()),
                 MessageKey.of("success.saved"));
     }
 

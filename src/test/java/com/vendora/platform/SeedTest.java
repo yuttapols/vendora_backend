@@ -91,6 +91,11 @@ class SeedTest extends AbstractIntegrationTest {
         assertThat(catalogCount("categories", "baan-somtam")).isEqualTo(4);
         assertThat(catalogCount("products", "baan-somtam")).isEqualTo(16);
         assertThat(count("SELECT count(*) FROM products WHERE track_stock")).isPositive();
+        // Coffee drinks: sweetness, size and +shot (8 drinks x 3 groups).
+        assertThat(catalogCount("option_groups", "vendora-coffee")).isEqualTo(24);
+        assertThat(count("SELECT count(*) FROM option_groups g WHERE NOT EXISTS"
+                        + " (SELECT 1 FROM options o WHERE o.option_group_id = g.id)"))
+                .isZero();
         assertThat(count("SELECT count(*) FROM stock_movements"))
                 .isEqualTo(count("SELECT count(*) FROM products WHERE stock_qty > 0"));
     }

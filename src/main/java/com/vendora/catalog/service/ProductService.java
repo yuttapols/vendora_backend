@@ -69,8 +69,14 @@ public class ProductService {
     }
 
     public ProductDto create(long companyId, ProductRequest req) {
+        if (req.optionGroups() != null) {
+            OptionGroupService.validate(req.optionGroups(), "optionGroups");
+        }
         requireLiveCategory(req.categoryId());
         Product product = products.saveAndFlush(Product.create(fields(req)));
+        if (req.optionGroups() != null) {
+            optionGroups.createFor(product.getId(), req.optionGroups());
+        }
         menu.invalidateAfterCommit(companyId);
         return mapper.toDto(product, optionGroups.of(companyId, product.getId()));
     }

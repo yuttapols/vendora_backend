@@ -7,7 +7,31 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 // Stock that starts above zero gets a RESTOCK movement, so the history matches the stock (BR-S5).
 final class CatalogSeed {
 
-    record Item(String name, String nameEn, long priceSatang, Integer stock) {}
+    record Item(String name, String nameEn, long priceSatang, Integer stock, boolean drink) {
+
+        Item(String name, String nameEn, long priceSatang, Integer stock) {
+            this(name, nameEn, priceSatang, stock, false);
+        }
+    }
+
+    record Choice(String name, String nameEn, long priceDeltaSatang) {}
+
+    record Group(String name, String nameEn, int min, int max, List<Choice> choices) {}
+
+    // Options of every coffee-shop drink.
+    static final List<Group> DRINK_OPTIONS = List.of(
+            new Group(
+                    "ความหวาน",
+                    "Sweetness",
+                    1,
+                    1,
+                    List.of(
+                            new Choice("หวานน้อย", "Less sweet", 0),
+                            new Choice("หวานปกติ", "Normal", 0),
+                            new Choice("หวานมาก", "Extra sweet", 0))),
+            new Group(
+                    "ขนาด", "Size", 1, 1, List.of(new Choice("ปกติ", "Regular", 0), new Choice("ใหญ่", "Large", 1000))),
+            new Group("เพิ่ม", "Extra", 0, 1, List.of(new Choice("+shot", "+shot", 1500))));
 
     record Section(String name, String nameEn, List<Item> items) {}
 
@@ -16,18 +40,18 @@ final class CatalogSeed {
                     "กาแฟ",
                     "Coffee",
                     List.of(
-                            new Item("อเมริกาโน่", "Americano", 5500, null),
-                            new Item("ลาเต้", "Latte", 6500, null),
-                            new Item("คาปูชิโน่", "Cappuccino", 6500, null),
-                            new Item("มอคค่า", "Mocha", 7000, null))),
+                            new Item("อเมริกาโน่", "Americano", 5500, null, true),
+                            new Item("ลาเต้", "Latte", 6500, null, true),
+                            new Item("คาปูชิโน่", "Cappuccino", 6500, null, true),
+                            new Item("มอคค่า", "Mocha", 7000, null, true))),
             new Section(
                     "ชาและนม",
                     "Tea & milk",
                     List.of(
-                            new Item("ชาไทย", "Thai tea", 5500, null),
-                            new Item("ชาเขียวมัทฉะ", "Matcha latte", 7000, null),
-                            new Item("โกโก้", "Cocoa", 6000, null),
-                            new Item("นมสด", "Fresh milk", 5000, null))),
+                            new Item("ชาไทย", "Thai tea", 5500, null, true),
+                            new Item("ชาเขียวมัทฉะ", "Matcha latte", 7000, null, true),
+                            new Item("โกโก้", "Cocoa", 6000, null, true),
+                            new Item("นมสด", "Fresh milk", 5000, null, true))),
             new Section(
                     "เบเกอรี่",
                     "Bakery",
@@ -101,6 +125,41 @@ final class CatalogSeed {
         return true;
     }
 
+    private static void insertOptions(JdbcClient jdbc, long companyId, long productId) {
+        int groupOrder = 0;
+        for (Group group : DRINK_OPTIONS) {
+            long groupId = jdbc.sql("""
+                            INSERT INTO option_groups (company_id, product_id, name, name_en, min_select, max_select,
+                                                       sort_order)
+                            VALUES (:cid, :pid, :name, :nameEn, :min, :max, :ord) RETURNING id
+                            """)
+                    .param("cid", companyId)
+                    .param("pid", productId)
+                    .param("name", group.name())
+                    .param("nameEn", group.nameEn())
+                    .param("min", group.min())
+                    .param("max", group.max())
+                    .param("ord", groupOrder++)
+                    .query(Long.class)
+                    .single();
+            int choiceOrder = 0;
+            for (Choice choice : group.choices()) {
+                jdbc.sql("""
+                                INSERT INTO options (company_id, option_group_id, name, name_en, price_delta_satang,
+                                                     sort_order)
+                                VALUES (:cid, :gid, :name, :nameEn, :delta, :ord)
+                                """)
+                        .param("cid", companyId)
+                        .param("gid", groupId)
+                        .param("name", choice.name())
+                        .param("nameEn", choice.nameEn())
+                        .param("delta", choice.priceDeltaSatang())
+                        .param("ord", choiceOrder++)
+                        .update();
+            }
+        }
+    }
+
     private static void insertProduct(JdbcClient jdbc, long companyId, long categoryId, Item item, int order) {
         int stock = item.stock() == null ? 0 : item.stock();
         long productId = jdbc.sql("""
@@ -118,6 +177,9 @@ final class CatalogSeed {
                 .param("ord", order)
                 .query(Long.class)
                 .single();
+        if (item.drink()) {
+            insertOptions(jdbc, companyId, productId);
+        }
         if (stock > 0) {
             jdbc.sql("""
                             INSERT INTO stock_movements (company_id, product_id, qty_change, qty_after, reason, note)

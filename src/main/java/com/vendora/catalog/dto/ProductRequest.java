@@ -1,12 +1,14 @@
 package com.vendora.catalog.dto;
 
 import com.vendora.common.web.Text;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 
 // Used by POST and PUT. version is required on PUT only. Stock is not here: it changes only through
 // the stock endpoints so every change has a movement (BR-S5).
@@ -47,7 +49,10 @@ public record ProductRequest(
         @Min(value = 0, message = "{validation.min}") @Max(value = 100_000, message = "{validation.max}")
         Integer sortOrder,
 
-        Integer version) {
+        Integer version,
+
+        // POST only; PUT ignores it (use PUT /option-groups).
+        @Size(max = 20, message = "{validation.size}") List<@NotNull @Valid OptionGroupRequest> optionGroups) {
 
     public ProductRequest {
         name = Text.trimToNull(name);

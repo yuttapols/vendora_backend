@@ -171,6 +171,36 @@ class ProductTest extends CatalogTestSupport {
     }
 
     @Test
+    void concurrentUpdate_sameVersion_oneWins() throws Exception {
+        long id = product(shopA, coffee, "Latte");
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.CompletableFuture<Integer>> calls = new java.util.ArrayList<>();
+        for (String name : List.of("One", "Two")) {
+            Map<String, Object> body = request(name);
+            body.put("version", 0);
+            calls.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try {
+                    start.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return call(HttpMethod.PUT, ownerA, BASE + "/" + id, body)
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getStatus()
+                        .value();
+            }));
+        }
+        start.countDown();
+        List<Integer> statuses = new java.util.ArrayList<>();
+        for (var c : calls) {
+            statuses.add(c.get());
+        }
+        assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+        assertThat(count("products WHERE version = 1")).isEqualTo(1);
+    }
+
+    @Test
     void update_withoutVersion_validation() {
         long id = product(shopA, coffee, "Latte");
         expectError(call(HttpMethod.PUT, ownerA, BASE + "/" + id, request("Mocha")), 400, "ER-000-001");
