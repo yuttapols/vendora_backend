@@ -63,6 +63,33 @@ public class User extends BaseEntity {
         return u;
     }
 
+    // Waits for the invitee to set a password through the emailed link.
+    public static User invite(long companyId, String email, String fullName, UserRole role, String locale) {
+        User u = new User();
+        u.companyId = companyId;
+        u.email = email;
+        u.fullName = fullName;
+        u.role = role;
+        u.status = UserStatus.INVITED;
+        u.locale = locale;
+        return u;
+    }
+
+    public void acceptInvite(String fullName, String passwordHash, Instant now) {
+        this.fullName = fullName;
+        this.passwordHash = passwordHash;
+        this.status = UserStatus.ACTIVE;
+        this.emailVerifiedAt = now;
+    }
+
+    public void changeRole(UserRole role) {
+        this.role = role;
+    }
+
+    public void changeStatus(UserStatus status) {
+        this.status = status;
+    }
+
     public void markEmailVerified(Instant now) {
         emailVerifiedAt = now;
     }

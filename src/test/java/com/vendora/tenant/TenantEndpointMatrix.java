@@ -53,7 +53,21 @@ final class TenantEndpointMatrix {
         selfScoped("PUT", "/api/v1/admin/settings/theme", Map.of("preset", "plum"));
     }
 
+    static {
+        selfScoped("GET", "/api/v1/admin/staff", null);
+        selfScoped(
+                "POST",
+                "/api/v1/admin/staff/invite",
+                Map.of("email", "invitee@a.test", "fullName", "Invitee", "role", "EMPLOYEE"));
+        notFound("PATCH", "/api/v1/admin/staff/{id}", Map.of("status", "DISABLED"), s -> new Object[] {s.ownerB()});
+        notFound("POST", "/api/v1/admin/staff/{id}/resend-invite", null, s -> new Object[] {s.ownerB()});
+    }
+
     private TenantEndpointMatrix() {}
+
+    private static void notFound(String method, String path, Object body, Function<Shops, Object[]> pathVars) {
+        ROWS.put(method + " " + path, new Probe(HttpMethod.valueOf(method), path, Expect.NOT_FOUND, body, pathVars));
+    }
 
     private static void selfScoped(String method, String path, Object body) {
         ROWS.put(

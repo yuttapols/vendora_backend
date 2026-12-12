@@ -2,11 +2,13 @@ package com.vendora.staff.service;
 
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.staff.dto.StaffDto;
 import com.vendora.staff.entity.User;
 import com.vendora.staff.mapper.StaffMapper;
 import com.vendora.staff.model.StaffAccount;
 import com.vendora.staff.repository.UserRepository;
 import java.time.Clock;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -53,6 +55,20 @@ public class UserAccountService {
 
     public StaffAccount createOwner(long companyId, String email, String passwordHash, String fullName, String locale) {
         return mapper.toAccount(users.saveAndFlush(User.owner(companyId, email, passwordHash, fullName, locale)));
+    }
+
+    // Caller checks that the account is still INVITED.
+    public StaffAccount acceptInvite(long id, String fullName, String passwordHash) {
+        User user = load(id);
+        user.acceptInvite(fullName, passwordHash, clock.instant());
+        return mapper.toAccount(user);
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffDto> listByCompany(long companyId) {
+        return users.findByCompanyIdOrderById(companyId).stream()
+                .map(mapper::toDto)
+                .toList();
     }
 
     private User load(long id) {

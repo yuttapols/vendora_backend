@@ -1,9 +1,14 @@
 package com.vendora.staff.repository;
 
 import com.vendora.staff.entity.User;
+import com.vendora.staff.model.UserRole;
+import com.vendora.staff.model.UserStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -12,6 +17,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailIgnoreCase(String email);
 
     Optional<User> findByIdAndCompanyId(Long id, Long companyId);
+
+    List<User> findByCompanyIdOrderById(Long companyId);
+
+    boolean existsByEmailIgnoreCase(String email);
+
+    // BR-C8: serializes staff changes of one shop. Rows disabled by a request that committed first drop out.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.companyId = :companyId and u.role = :role and u.status = :status")
+    List<User> lockByCompanyIdAndRoleAndStatus(Long companyId, UserRole role, UserStatus status);
 
     @Modifying
     @Query("update User u set u.lastLoginAt = :now where u.id = :id")

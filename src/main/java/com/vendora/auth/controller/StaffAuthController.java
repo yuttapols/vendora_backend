@@ -1,5 +1,6 @@
 package com.vendora.auth.controller;
 
+import com.vendora.auth.dto.AcceptInviteRequest;
 import com.vendora.auth.dto.ChangePasswordRequest;
 import com.vendora.auth.dto.ForgotPasswordRequest;
 import com.vendora.auth.dto.LoginRequest;
@@ -9,6 +10,7 @@ import com.vendora.auth.dto.RefreshRequest;
 import com.vendora.auth.dto.ResetPasswordRequest;
 import com.vendora.auth.dto.VerifyEmailRequest;
 import com.vendora.auth.service.EmailVerificationService;
+import com.vendora.auth.service.InviteAcceptanceService;
 import com.vendora.auth.service.RefreshTokenService;
 import com.vendora.auth.service.StaffAuthService;
 import com.vendora.auth.service.StaffPasswordService;
@@ -41,6 +43,7 @@ public class StaffAuthController {
     private final StaffAuthService authService;
     private final StaffPasswordService passwords;
     private final EmailVerificationService verification;
+    private final InviteAcceptanceService invites;
     private final RefreshTokenService refreshTokens;
     private final AuthCookieWriter cookies;
     private final ClientIpResolver clientIp;
@@ -50,6 +53,7 @@ public class StaffAuthController {
             StaffAuthService authService,
             StaffPasswordService passwords,
             EmailVerificationService verification,
+            InviteAcceptanceService invites,
             RefreshTokenService refreshTokens,
             AuthCookieWriter cookies,
             ClientIpResolver clientIp,
@@ -57,6 +61,7 @@ public class StaffAuthController {
         this.authService = authService;
         this.passwords = passwords;
         this.verification = verification;
+        this.invites = invites;
         this.refreshTokens = refreshTokens;
         this.cookies = cookies;
         this.clientIp = clientIp;
@@ -136,6 +141,15 @@ public class StaffAuthController {
         LoginResponse result = verification.verify(req.token(), clientIp.info(request));
         return ApiResponse.success(
                 deliver(result, isNative(request), response), MessageKey.of("success.email.verified"));
+    }
+
+    @PostMapping("/accept-invite")
+    @PreAuthorize("permitAll()")
+    public ApiResponse<LoginResponse> acceptInvite(
+            @Valid @RequestBody AcceptInviteRequest req, HttpServletRequest request, HttpServletResponse response) {
+        LoginResponse result = invites.accept(req.token(), req.fullName(), req.password(), clientIp.info(request));
+        return ApiResponse.success(
+                deliver(result, isNative(request), response), MessageKey.of("success.invite.accepted"));
     }
 
     @GetMapping("/me")
