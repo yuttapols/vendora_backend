@@ -52,7 +52,7 @@ public enum ErrorCode {
     PASSWORD_POLICY(
             "ER-01008",
             HttpStatus.BAD_REQUEST,
-            "Password must be 8-72 characters, at most 72 bytes, contain a letter and a digit, and differ from the email"),
+            "Password must be 8-72 characters, at most 72 bytes, contain a letter and a digit, differ from the email, and not be a common password"),
     CURRENT_PASSWORD_WRONG(
             "ER-01009", HttpStatus.BAD_REQUEST, "Current password supplied for change-password does not match"),
     EMAIL_TAKEN(

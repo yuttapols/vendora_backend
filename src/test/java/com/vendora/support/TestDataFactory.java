@@ -48,4 +48,11 @@ public final class TestDataFactory {
                 .query(Long.class)
                 .single();
     }
+
+    public static void password(JdbcClient jdbc, long userId, String hash) {
+        jdbc.sql("UPDATE users SET password_hash = :hash WHERE id = :id")
+                .param("hash", hash)
+                .param("id", userId)
+                .update();
+    }
 }
