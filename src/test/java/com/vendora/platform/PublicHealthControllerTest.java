@@ -18,6 +18,8 @@ class PublicHealthControllerTest extends AbstractIntegrationTest {
                 .jsonPath("$.errorCode")
                 .isEqualTo("0000")
                 .jsonPath("$.data.status")
-                .isEqualTo("UP");
+                .isEqualTo("UP")
+                .jsonPath("$.success")
+                .doesNotExist();
     }
 }

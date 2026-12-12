@@ -92,7 +92,8 @@ public class SecurityConfig {
                             .requestMatchers(PUBLIC_CUSTOMER_AUTH)
                             .permitAll();
                     if (docsEnabled) {
-                        auth.requestMatchers("/api/v1/docs", "/api/v1/docs/**").permitAll();
+                        auth.requestMatchers("/api/v1/docs", "/api/v1/docs/**", "/api/v1/swagger-ui/**")
+                                .permitAll();
                     }
                     auth.requestMatchers("/api/v1/console/**")
                             .hasRole("SUPER_ADMIN")

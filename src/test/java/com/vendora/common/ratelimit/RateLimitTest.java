@@ -22,6 +22,9 @@ class RateLimitTest extends AbstractIntegrationTest {
     @Autowired
     AuthHelper auth;
 
+    @Autowired
+    LettuceConnectionFactory redisFactory;
+
     @Test
     void eleventhCallWithinMinute_returns429WithRetryAfter() {
         for (int i = 0; i < 10; i++) {
@@ -116,6 +119,22 @@ class RateLimitTest extends AbstractIntegrationTest {
             }
         } finally {
             dead.destroy();
+        }
+    }
+
+    @Test
+    void closedRedisConnection_isReopened() {
+        LettuceConnectionFactory factory = new LettuceConnectionFactory(redisFactory.getStandaloneConfiguration());
+        factory.afterPropertiesSet();
+        factory.start();
+        try (RateLimitService service = new RateLimitService(factory, clock)) {
+            service.consume(RateLimitRule.STAFF_LOGIN, "203.0.113.1");
+            factory.stop();
+            factory.start();
+            assertThatCode(() -> service.consume(RateLimitRule.STAFF_LOGIN, "203.0.113.1"))
+                    .doesNotThrowAnyException();
+        } finally {
+            factory.destroy();
         }
     }
 

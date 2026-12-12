@@ -40,8 +40,4 @@ public record ApiResponse<T>(
     public ApiResponse<T> withMessage(String resolvedMessage, String resolvedRequestId) {
         return new ApiResponse<>(status, errorCode, errorDesc, resolvedMessage, data, resolvedRequestId, null);
     }
-
-    public boolean isSuccess() {
-        return STATUS_COMPLETE.equals(status);
-    }
 }

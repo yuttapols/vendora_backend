@@ -38,7 +38,8 @@ public class RateLimitService implements AutoCloseable {
     private final Map<RateLimitRule, BucketConfiguration> configurations = new EnumMap<>(RateLimitRule.class);
 
     private StatefulRedisConnection<String, byte[]> connection;
-    private volatile ProxyManager<String> buckets;
+    private RedisClient client;
+    private ProxyManager<String> buckets;
     private volatile long skipUntilNanos = System.nanoTime();
 
     public RateLimitService(LettuceConnectionFactory connectionFactory, Clock clock) {
@@ -66,6 +67,7 @@ public class RateLimitService implements AutoCloseable {
                     .tryConsumeAndReturnRemaining(1);
         } catch (RuntimeException e) {
             skipUntilNanos = System.nanoTime() + RETRY_AFTER_FAILURE_NANOS;
+            closeConnection();
             log.error("Rate limiter unavailable, retry in 5s: {}", e.toString());
             onUnavailable(rule, e);
             return;
@@ -83,15 +85,13 @@ public class RateLimitService implements AutoCloseable {
         }
     }
 
-    private ProxyManager<String> buckets() {
-        ProxyManager<String> current = buckets;
-        return current != null ? current : connect();
-    }
-
-    private synchronized ProxyManager<String> connect() {
-        if (buckets == null) {
-            RedisClient client = (RedisClient) connectionFactory.getRequiredNativeClient();
-            connection = client.connect(RedisCodec.of(StringCodec.UTF8, ByteArrayCodec.INSTANCE));
+    // The factory creates a new client when it is restarted; a connection of the old client is dead for good.
+    private synchronized ProxyManager<String> buckets() {
+        RedisClient current = (RedisClient) connectionFactory.getRequiredNativeClient();
+        if (buckets == null || client != current) {
+            closeConnection();
+            connection = current.connect(RedisCodec.of(StringCodec.UTF8, ByteArrayCodec.INSTANCE));
+            client = current;
             buckets = Bucket4jLettuce.casBasedBuilder(connection)
                     .clientClock(wallClock())
                     .requestTimeout(REQUEST_TIMEOUT)
@@ -100,6 +100,14 @@ public class RateLimitService implements AutoCloseable {
                     .build();
         }
         return buckets;
+    }
+
+    private synchronized void closeConnection() {
+        buckets = null;
+        if (connection != null) {
+            connection.closeAsync();
+            connection = null;
+        }
     }
 
     private TimeMeter wallClock() {
@@ -119,9 +127,7 @@ public class RateLimitService implements AutoCloseable {
 
     @Override
     @PreDestroy
-    public synchronized void close() {
-        if (connection != null) {
-            connection.close();
-        }
+    public void close() {
+        closeConnection();
     }
 }
