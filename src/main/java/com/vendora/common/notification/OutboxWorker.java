@@ -95,13 +95,14 @@ public class OutboxWorker {
 
     private void fail(OutboxMessage m, RuntimeException e) {
         int attempts = m.attempts() + 1;
-        boolean dead = attempts >= config.maxAttempts();
+        boolean dead = attempts > config.retryDelays().size();
+        Instant now = clock.instant();
         String error = e.toString();
         outbox.markFailed(
                 m.id(),
                 attempts,
                 dead,
-                clock.instant().plus(Duration.ofMinutes(1L << attempts)),
+                dead ? now : now.plus(config.retryDelays().get(attempts - 1)),
                 error.substring(0, Math.min(error.length(), MAX_ERROR)));
         if (dead) {
             log.error("Email {} #{} is DEAD after {} attempts: {}", m.template(), m.id(), attempts, error);

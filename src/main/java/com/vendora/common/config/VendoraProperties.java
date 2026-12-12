@@ -3,9 +3,11 @@ package com.vendora.common.config;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -61,7 +63,7 @@ public record VendoraProperties(
     public record Outbox(
             @NotNull Duration pollInterval,
             @Min(1) int batchSize,
-            @Min(1) int maxAttempts) {}
+            @NotEmpty List<@NotNull Duration> retryDelays) {}
 
     public record Cache(
             @NotNull Duration menuTtl,

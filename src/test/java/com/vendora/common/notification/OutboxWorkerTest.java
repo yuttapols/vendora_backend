@@ -111,23 +111,45 @@ class OutboxWorkerTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void failure_backsOffThenDeadAfterMaxAttempts() {
+    void failure_retriesOnScheduleThenDead() {
+        List<Duration> waits = List.of(
+                Duration.ofMinutes(1),
+                Duration.ofMinutes(5),
+                Duration.ofMinutes(30),
+                Duration.ofHours(2),
+                Duration.ofHours(12));
         enqueue("a@a.test", "th", EmailTemplate.INVITE);
-        mail.failNext(5);
-        for (int attempt = 1; attempt <= 5; attempt++) {
-            assertThat(worker.runOnce()).isZero();
-            assertThat(attempts()).isEqualTo(attempt);
-            assertThat(statuses()).containsExactly(attempt < 5 ? "FAILED" : "DEAD");
+        mail.failNext(6);
+        worker.runOnce();
+        for (int retry = 1; retry <= waits.size(); retry++) {
+            assertThat(statuses()).containsExactly("FAILED");
+            clock.advance(waits.get(retry - 1).minusSeconds(1));
             worker.runOnce();
-            assertThat(attempts()).as("no retry before backoff").isEqualTo(attempt);
-            clock.advance(Duration.ofMinutes(1L << attempt));
+            assertThat(attempts()).as("too early for retry %d", retry).isEqualTo(retry);
+            clock.advance(Duration.ofSeconds(1));
+            worker.runOnce();
+            assertThat(attempts()).as("retry %d is due", retry).isEqualTo(retry + 1);
         }
+        assertThat(statuses()).containsExactly("DEAD");
         assertThat(jdbc.sql("SELECT last_error FROM notification_outbox")
                         .query(String.class)
                         .single())
                 .contains("smtp down");
         clock.advance(Duration.ofDays(1));
         assertThat(worker.runOnce()).isZero();
+        assertThat(mail.sent()).isEmpty();
+    }
+
+    @Test
+    void lastRetry_stillDelivers() {
+        enqueue("a@a.test", "th", EmailTemplate.INVITE);
+        mail.failNext(5);
+        for (int i = 0; i < 5; i++) {
+            worker.runOnce();
+            clock.advance(Duration.ofHours(12));
+        }
+        assertThat(worker.runOnce()).isEqualTo(1);
+        assertThat(statuses()).containsExactly("SENT");
     }
 
     @Test

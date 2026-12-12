@@ -117,7 +117,7 @@ vendora:
   outbox:
     poll-interval: PT5S
     batch-size: 20
-    max-attempts: 5
+    retry-delays: PT1M,PT5M,PT30M,PT2H,PT12H
   bootstrap:
     super-admin-email: ${BOOTSTRAP_SUPER_ADMIN_EMAIL:}
     super-admin-password: ${BOOTSTRAP_SUPER_ADMIN_PASSWORD:}
