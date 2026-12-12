@@ -10,6 +10,10 @@ target/
 deploy/backups/
 deploy/caddy-root.crt
 deploy/backup-public.pem
+# Customer data and the key that opens it, wherever they are written
+*.dump
+*.cms
+*.key
 .superpowers/
 uploads/
 .team/
