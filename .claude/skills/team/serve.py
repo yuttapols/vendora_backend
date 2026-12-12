@@ -5,8 +5,13 @@ import datetime
 import json
 import pathlib
 import secrets
+import subprocess
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.dont_write_bytecode = True
+import board  # noqa: E402
 
 PORT = 18090
 PAGE = pathlib.Path(__file__).resolve().with_name("board.html")
@@ -25,6 +30,21 @@ def inbox():
     return [json.loads(line) for line in INBOX.read_text().splitlines()] if INBOX.exists() else []
 
 
+synced = {"at": 0.0, "file": 0.0, "text": ""}
+
+
+# The frontend part comes fresh from git at most every 10 seconds; the file itself is not changed.
+def board_text():
+    if time.time() - synced["at"] > 10 or synced["file"] != board.FILE.stat().st_mtime:
+        b = board.load()
+        try:
+            board.front(b, b.get("updatedAt"))
+        except (subprocess.CalledProcessError, OSError, KeyError):
+            pass
+        synced.update(at=time.time(), file=board.FILE.stat().st_mtime, text=board.PREFIX + json.dumps(b, ensure_ascii=False))
+    return synced["text"]
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
 
@@ -37,11 +57,9 @@ class Handler(BaseHTTPRequestHandler):
             script = f"<script>window.TOKEN={json.dumps(TOKEN)}</script></head>"
             return self.reply(200, "text/html", PAGE.read_text().replace("</head>", script, 1))
         if path == "/.team/board-data.js":
-            data = TEAM / "board-data.js"
             alive = ALIVE.exists() and time.time() - ALIVE.stat().st_mtime < 15
             extra = f";window.INBOX={json.dumps(inbox()[-20:])};window.PM_ALIVE={json.dumps(alive)}"
-            board = data.read_text() if data.exists() else "window.BOARD={}"
-            return self.reply(200, "text/javascript", board + extra)
+            return self.reply(200, "text/javascript", (board_text() if board.FILE.exists() else "window.BOARD={}") + extra)
         return self.reply(404, "text/plain", "not found")
 
     def do_POST(self):

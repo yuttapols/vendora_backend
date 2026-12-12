@@ -35,6 +35,8 @@ def git(*args):
 
 
 def front(b, now):
+    moves = (line.split(" ", 1) for line in git("log", "-g", "--date=iso-strict", "--format=%gd %gs").splitlines())
+    since = next((at[6:-1] for at, what in moves if what.startswith("checkout:")), now)
     current = re.search(r"VDR-\d+", git("branch", "--show-current"))
     current = current.group() if current else None
     commits = {}
@@ -46,13 +48,12 @@ def front(b, now):
             continue
         t["status"] = "doing" if task == current else "done" if task in commits else "wait"
         t["result"] = "commit " + commits[task] if task in commits else ""
-    old = b["roles"].get("frontend", {})
     busy = current in b["tasks"]
     b["roles"]["frontend"] = {
         "state": "working" if busy else "idle",
         "note": "branch ปัจจุบันใน git" if busy else "",
         "task": current if busy else None,
-        "since": old["since"] if old.get("task") == current and "since" in old else now,
+        "since": since,
     }
 
 
@@ -178,6 +179,7 @@ def main(cmd, *a):
     os.replace(tmp, FILE)
 
 
-if len(sys.argv) < 2:
-    sys.exit(__doc__)
-main(*sys.argv[1:])
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])
