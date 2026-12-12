@@ -115,6 +115,10 @@ vendora:
     poll-interval: PT5S
     batch-size: 20
     max-attempts: 5
+  bootstrap:
+    super-admin-email: ${BOOTSTRAP_SUPER_ADMIN_EMAIL:}
+    super-admin-password: ${BOOTSTRAP_SUPER_ADMIN_PASSWORD:}
+  seed.default-password: ${SEED_DEFAULT_PASSWORD:}
   cache:
     menu-ttl: PT10M
     company-status-ttl: PT60S
