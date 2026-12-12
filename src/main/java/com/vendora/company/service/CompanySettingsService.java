@@ -7,6 +7,8 @@ import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
 import com.vendora.common.error.InvalidFieldsException;
 import com.vendora.common.error.InvalidFieldsException.InvalidField;
+import com.vendora.common.persistence.AfterCommit;
+import com.vendora.common.tenant.ShopSlugResolver;
 import com.vendora.company.dto.BusinessHourDto;
 import com.vendora.company.dto.PaymentSettingsDto;
 import com.vendora.company.dto.ProfileDto;
@@ -42,6 +44,7 @@ public class CompanySettingsService {
     private final CompanyPaymentSettingsRepository payments;
     private final BusinessHourRepository hours;
     private final CompanySettingsMapper mapper;
+    private final ShopSlugResolver slugs;
     private final AuditLogService audit;
     private final Clock clock;
 
@@ -50,12 +53,14 @@ public class CompanySettingsService {
             CompanyPaymentSettingsRepository payments,
             BusinessHourRepository hours,
             CompanySettingsMapper mapper,
+            ShopSlugResolver slugs,
             AuditLogService audit,
             Clock clock) {
         this.companies = companies;
         this.payments = payments;
         this.hours = hours;
         this.mapper = mapper;
+        this.slugs = slugs;
         this.audit = audit;
         this.clock = clock;
     }
@@ -151,7 +156,12 @@ public class CompanySettingsService {
         if (last != null && last.plus(SLUG_CHANGE_INTERVAL).isAfter(now)) {
             throw new BusinessException(ErrorCode.SLUG_CHANGE_TOO_SOON);
         }
+        String old = company.getSlug();
         company.changeSlug(slug, now);
+        AfterCommit.run(() -> {
+            slugs.evict(old);
+            slugs.evict(slug);
+        });
     }
 
     // BR-C7.
