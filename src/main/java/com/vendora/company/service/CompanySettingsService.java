@@ -1,0 +1,227 @@
+package com.vendora.company.service;
+
+import com.vendora.common.audit.AuditAction;
+import com.vendora.common.audit.AuditLogService;
+import com.vendora.common.audit.ChangedFields;
+import com.vendora.common.error.BusinessException;
+import com.vendora.common.error.ErrorCode;
+import com.vendora.common.error.InvalidFieldsException;
+import com.vendora.common.error.InvalidFieldsException.InvalidField;
+import com.vendora.company.dto.BusinessHourDto;
+import com.vendora.company.dto.PaymentSettingsDto;
+import com.vendora.company.dto.ProfileDto;
+import com.vendora.company.dto.ThemeDto;
+import com.vendora.company.entity.BusinessHour;
+import com.vendora.company.entity.Company;
+import com.vendora.company.entity.CompanyPaymentSettings;
+import com.vendora.company.entity.ThemePreset;
+import com.vendora.company.mapper.CompanySettingsMapper;
+import com.vendora.company.repository.BusinessHourRepository;
+import com.vendora.company.repository.CompanyPaymentSettingsRepository;
+import com.vendora.company.repository.CompanyRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class CompanySettingsService {
+
+    private static final Duration SLUG_CHANGE_INTERVAL = Duration.ofDays(30);
+    private static final Set<Integer> WEEK = Set.of(1, 2, 3, 4, 5, 6, 7);
+
+    private final CompanyRepository companies;
+    private final CompanyPaymentSettingsRepository payments;
+    private final BusinessHourRepository hours;
+    private final CompanySettingsMapper mapper;
+    private final AuditLogService audit;
+    private final Clock clock;
+
+    public CompanySettingsService(
+            CompanyRepository companies,
+            CompanyPaymentSettingsRepository payments,
+            BusinessHourRepository hours,
+            CompanySettingsMapper mapper,
+            AuditLogService audit,
+            Clock clock) {
+        this.companies = companies;
+        this.payments = payments;
+        this.hours = hours;
+        this.mapper = mapper;
+        this.audit = audit;
+        this.clock = clock;
+    }
+
+    public ProfileDto profile(long companyId) {
+        return mapper.toProfile(company(companyId));
+    }
+
+    @Transactional
+    public ProfileDto updateProfile(long companyId, ProfileDto dto) {
+        Company company = company(companyId);
+        ProfileDto before = mapper.toProfile(company);
+        if (!dto.slug().equals(company.getSlug())) {
+            changeSlug(company, dto.slug());
+        }
+        company.updateProfile(dto.name(), dto.nameEn(), dto.phone(), dto.address(), dto.taxId(), dto.defaultLocale());
+        auditChange(companyId, "profile", ChangedFields.between(before, dto));
+        return dto;
+    }
+
+    public ThemeDto theme(long companyId) {
+        return mapper.toTheme(company(companyId));
+    }
+
+    @Transactional
+    public ThemeDto updateTheme(long companyId, ThemeDto dto) {
+        Company company = company(companyId);
+        ThemeDto before = mapper.toTheme(company);
+        company.changeTheme(ThemePreset.fromDb(dto.preset()), dto.primaryHex());
+        auditChange(companyId, "theme", ChangedFields.between(before, dto));
+        return dto;
+    }
+
+    @Transactional
+    public void updateOpenState(long companyId, boolean temporarilyClosed) {
+        Company company = company(companyId);
+        if (company.isTemporarilyClosed() == temporarilyClosed) {
+            return;
+        }
+        company.setTemporarilyClosed(temporarilyClosed);
+        audit.record(
+                AuditAction.SETTINGS_UPDATED,
+                companyId,
+                "COMPANY",
+                companyId,
+                Map.of("section", "open-state", "temporarilyClosed", temporarilyClosed));
+    }
+
+    public PaymentSettingsDto payment(long companyId) {
+        return mapper.toPayment(paymentSettings(companyId));
+    }
+
+    @Transactional
+    public PaymentSettingsDto updatePayment(long companyId, PaymentSettingsDto dto) {
+        requireDetailsOfEnabledMethods(dto);
+        Company company =
+                companies.findWithLockById(companyId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        if (company.isPublished() && !dto.anyMethodEnabled()) {
+            throw new BusinessException(ErrorCode.PUBLISH_REQUIREMENTS);
+        }
+        CompanyPaymentSettings settings = paymentSettings(companyId);
+        PaymentSettingsDto before = mapper.toPayment(settings);
+        settings.apply(dto);
+        auditChange(companyId, "payment", ChangedFields.between(before, dto));
+        return dto;
+    }
+
+    public List<BusinessHourDto> businessHours(long companyId) {
+        return hours.findByCompanyIdOrderByDayOfWeek(companyId).stream()
+                .map(mapper::toHour)
+                .toList();
+    }
+
+    @Transactional
+    public List<BusinessHourDto> updateBusinessHours(long companyId, List<BusinessHourDto> days) {
+        validateWeek(days);
+        List<BusinessHourDto> before = businessHours(companyId);
+        hours.saveAllAndFlush(days.stream()
+                .map(d -> new BusinessHour(companyId, d.dayOfWeek(), d.closed(), d.open(), d.close()))
+                .toList());
+        List<BusinessHourDto> after = businessHours(companyId);
+        auditChange(companyId, "business-hours", before.equals(after) ? List.of() : List.of("days"));
+        return after;
+    }
+
+    // BR-C2. The first change after signup is always allowed.
+    private void changeSlug(Company company, String slug) {
+        if (SlugPolicy.check(slug).isPresent()) {
+            throw new BusinessException(ErrorCode.SLUG_RESERVED);
+        }
+        Instant now = clock.instant();
+        Instant last = company.getSlugChangedAt();
+        if (last != null && last.plus(SLUG_CHANGE_INTERVAL).isAfter(now)) {
+            throw new BusinessException(ErrorCode.SLUG_CHANGE_TOO_SOON);
+        }
+        company.changeSlug(slug, now);
+    }
+
+    // BR-C7.
+    private static void requireDetailsOfEnabledMethods(PaymentSettingsDto dto) {
+        List<InvalidField> errors = new ArrayList<>();
+        if (dto.promptpayEnabled() && dto.promptpayId() == null) {
+            errors.add(InvalidField.required("promptpayId"));
+        }
+        if (dto.bankTransferEnabled()) {
+            if (dto.bankName() == null) {
+                errors.add(InvalidField.required("bankName"));
+            }
+            if (dto.bankAccountName() == null) {
+                errors.add(InvalidField.required("bankAccountName"));
+            }
+            if (dto.bankAccountNo() == null) {
+                errors.add(InvalidField.required("bankAccountNo"));
+            }
+        }
+        InvalidFieldsException.throwIfAny(errors);
+    }
+
+    private static void validateWeek(List<BusinessHourDto> days) {
+        boolean fullWeek = days.size() == WEEK.size()
+                && days.stream().allMatch(Objects::nonNull)
+                && days.stream()
+                        .map(BusinessHourDto::dayOfWeek)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet())
+                        .equals(WEEK);
+        if (!fullWeek) {
+            throw new InvalidFieldsException(
+                    List.of(new InvalidField("days", "SevenDays", "validation.businessHours.sevenDays")));
+        }
+        List<InvalidField> errors = new ArrayList<>();
+        for (int i = 0; i < days.size(); i++) {
+            BusinessHourDto day = days.get(i);
+            String prefix = "days[" + i + "].";
+            if (day.closed() == null) {
+                errors.add(InvalidField.required(prefix + "closed"));
+            } else if (!day.closed()) {
+                if (day.open() == null) {
+                    errors.add(InvalidField.required(prefix + "open"));
+                }
+                if (day.close() == null) {
+                    errors.add(InvalidField.required(prefix + "close"));
+                } else if (day.close().equals(day.open())) {
+                    errors.add(new InvalidField(prefix + "close", "SameTime", "validation.businessHours.sameTime"));
+                }
+            }
+        }
+        InvalidFieldsException.throwIfAny(errors);
+    }
+
+    private void auditChange(long companyId, String section, List<String> fields) {
+        if (!fields.isEmpty()) {
+            audit.record(
+                    AuditAction.SETTINGS_UPDATED,
+                    companyId,
+                    "COMPANY",
+                    companyId,
+                    Map.of("section", section, "fields", fields));
+        }
+    }
+
+    private Company company(long companyId) {
+        return companies.findById(companyId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
+    private CompanyPaymentSettings paymentSettings(long companyId) {
+        return payments.findById(companyId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+}

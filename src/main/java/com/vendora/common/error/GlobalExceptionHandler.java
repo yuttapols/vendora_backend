@@ -84,6 +84,13 @@ public class GlobalExceptionHandler {
         return validation(fieldErrors);
     }
 
+    @ExceptionHandler(InvalidFieldsException.class)
+    ResponseEntity<ApiResponse<Object>> invalidFields(InvalidFieldsException ex) {
+        return validation(ex.fields().stream()
+                .map(f -> new FieldErrorDto(f.field(), f.code(), messages.get(f.messageKey())))
+                .toList());
+    }
+
     @ExceptionHandler(ConstraintViolationException.class)
     ResponseEntity<ApiResponse<Object>> constraintViolation(ConstraintViolationException ex) {
         List<FieldErrorDto> fieldErrors = ex.getConstraintViolations().stream()

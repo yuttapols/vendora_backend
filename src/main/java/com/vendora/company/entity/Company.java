@@ -125,6 +125,37 @@ public class Company extends BaseEntity {
         return c;
     }
 
+    public void updateProfile(
+            String name, String nameEn, String phone, String address, String taxId, String defaultLocale) {
+        this.name = name;
+        this.nameEn = nameEn;
+        this.phone = phone;
+        this.address = address;
+        this.taxId = taxId;
+        this.defaultLocale = defaultLocale;
+    }
+
+    public void changeSlug(String slug, Instant now) {
+        this.slug = slug;
+        this.slugChangedAt = now;
+    }
+
+    public void changeTheme(ThemePreset preset, String primaryHex) {
+        this.themePreset = preset;
+        this.themePrimaryHex = primaryHex;
+    }
+
+    public void setTemporarilyClosed(boolean temporarilyClosed) {
+        this.temporarilyClosed = temporarilyClosed;
+    }
+
+    public void publish(Instant now) {
+        published = true;
+        if (onboardingCompletedAt == null) {
+            onboardingCompletedAt = now;
+        }
+    }
+
     public String getSlug() {
         return slug;
     }

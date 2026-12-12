@@ -2,9 +2,11 @@ package com.vendora.company.repository;
 
 import com.vendora.company.entity.Company;
 import com.vendora.company.entity.CompanyStatus;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -13,6 +15,10 @@ public interface CompanyRepository extends JpaRepository<Company, Long> {
     Optional<Company> findBySlug(String slug);
 
     boolean existsBySlug(String slug);
+
+    // Publishing and switching payment methods off must not run at the same time (BR-C7).
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Company> findWithLockById(Long id);
 
     @Modifying
     @Query("update Company c set c.status = :to, c.updatedAt = :now where c.id = :id and c.status = :from")
