@@ -75,6 +75,16 @@ public class User extends BaseEntity {
         return u;
     }
 
+    public static User inviteSuperAdmin(String email, String fullName, String locale) {
+        User u = new User();
+        u.email = email;
+        u.fullName = fullName;
+        u.role = UserRole.SUPER_ADMIN;
+        u.status = UserStatus.INVITED;
+        u.locale = locale;
+        return u;
+    }
+
     public void acceptInvite(String fullName, String passwordHash, Instant now) {
         this.fullName = fullName;
         this.passwordHash = passwordHash;

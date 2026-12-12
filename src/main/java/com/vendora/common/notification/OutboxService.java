@@ -1,5 +1,7 @@
 package com.vendora.common.notification;
 
+import com.vendora.common.error.BusinessException;
+import com.vendora.common.error.ErrorCode;
 import com.vendora.common.i18n.SupportedLocales;
 import java.time.Clock;
 import java.util.Map;
@@ -19,6 +21,14 @@ public class OutboxService {
         this.outbox = outbox;
         this.json = json;
         this.clock = clock;
+    }
+
+    // Console action after fixing the cause (e.g. SMTP settings) of a message that gave up.
+    @Transactional
+    public void retryDead(long id) {
+        if (outbox.retryDead(id, clock.instant()) == 0) {
+            throw new BusinessException(outbox.exists(id) ? ErrorCode.VALIDATION : ErrorCode.NOT_FOUND);
+        }
     }
 
     // MANDATORY: the mail is stored with the business change or not at all.

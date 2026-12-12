@@ -22,6 +22,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    List<User> findByRoleOrderById(UserRole role);
+
     Optional<User> findFirstByCompanyIdAndRoleAndStatusOrderById(Long companyId, UserRole role, UserStatus status);
 
     // BR-C8: serializes staff changes of one shop. Rows disabled by a request that committed first drop out.

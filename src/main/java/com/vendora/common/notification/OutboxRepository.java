@@ -47,6 +47,26 @@ class OutboxRepository {
     }
 
     // The payload holds one-time links, so it is cleared once the mail is out.
+    // Returns rows changed: 0 when the message is missing or not DEAD.
+    int retryDead(long id, Instant now) {
+        return jdbc.sql("""
+                        UPDATE notification_outbox
+                        SET status = 'PENDING', attempts = 0, next_attempt_at = :now, last_error = NULL
+                        WHERE id = :id AND status = 'DEAD'
+                        """)
+                .param("id", id)
+                .param("now", now.atOffset(java.time.ZoneOffset.UTC))
+                .update();
+    }
+
+    boolean exists(long id) {
+        return jdbc.sql("SELECT count(*) FROM notification_outbox WHERE id = :id")
+                        .param("id", id)
+                        .query(Long.class)
+                        .single()
+                > 0;
+    }
+
     void markSent(long id, Instant now) {
         jdbc.sql("""
                         UPDATE notification_outbox
