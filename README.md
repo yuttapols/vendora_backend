@@ -16,9 +16,32 @@ docker compose -f docker-compose.dev.yml up -d      # postgres:17, redis:7.4, ma
 - Swagger (dev): `http://localhost:8080/api/v1/docs`
 - หยุด dev stack: `docker compose -f docker-compose.dev.yml down`
 
+## รันทั้งระบบบนเครื่อง (local stack)
+
+API + หน้าร้าน + หลังร้าน + Postgres + Redis + Caddy + Mailpit ในรูปเดียวกับ production (compose project `vendora`, ไฟล์อยู่ใน `deploy/`)
+ต้องมี repo `vendora_frontend` อยู่ข้าง repo นี้
+
+```bash
+deploy/scripts/up.sh        # ครั้งแรกสร้าง .env และ .env.api พร้อม secret สุ่มให้ แล้ว build และรอจนพร้อม
+deploy/scripts/smoke.sh     # ตรวจระบบที่รันอยู่จากภายนอก
+cd deploy && docker compose stop     # หยุด ข้อมูลยังอยู่
+```
+
+| หน้า | ที่อยู่ |
+|---|---|
+| Landing และสมัครร้าน | https://vendora.localhost |
+| หลังร้าน / console ของ SUPER_ADMIN | https://vendora.localhost/admin |
+| หน้าร้านตัวอย่าง | https://vendora.localhost/s/vendora-coffee |
+| Mailpit (อีเมลทั้งหมด) | http://127.0.0.1:8027 |
+
+- บัญชี seed เป็นชุดเดียวกับตารางด้านล่าง ส่วนรหัสผ่านคือ `SEED_DEFAULT_PASSWORD` ในไฟล์ `deploy/.env.api` (ไฟล์นี้ไม่ถูก commit)
+- เบราว์เซอร์เตือนใบรับรอง: ดูวิธีเชื่อถือใบรับรองของ Caddy ใน [deploy/README.md](deploy/README.md)
+- **E2E ยังไม่มี**: Iteration 1 ปิดโดยไม่มีชุด E2E อัตโนมัติ ผู้ใช้ทดสอบมือบน stack นี้เอง (ใช้ `smoke.sh` และ `scripts/ci-local.sh` เป็นด่านอัตโนมัติ)
+- ขึ้น VPS จริงดู [deploy/PRODUCTION.md](deploy/PRODUCTION.md)
+
 ## ข้อมูลตัวอย่าง (dev/sit)
 
-profile `dev` seed ให้เองด้วยรหัส `123456` — รันซ้ำได้ ร้านที่มี slug อยู่แล้วจะถูกข้าม
+profile `dev` seed ให้เองด้วยรหัสเริ่มต้นของ dev (ดู `application-dev.yml`) — รันซ้ำได้ ร้านที่มี slug อยู่แล้วจะถูกข้าม
 profile `sit` ไม่มีค่าเริ่มต้น ต้องตั้ง `SEED_DEFAULT_PASSWORD` เอง (ไม่ตั้ง = ไม่ seed)
 
 ```bash
@@ -31,7 +54,7 @@ profile `sit` ไม่มีค่าเริ่มต้น ต้องต�
 | `owner.coffee@vendora.local` / `staff.coffee@vendora.local` | ADMIN_COMPANY / EMPLOYEE | `vendora-coffee` (RETAIL_QUEUE, PromptPay + เงินสด) |
 | `owner.somtam@vendora.local` / `staff.somtam@vendora.local` | ADMIN_COMPANY / EMPLOYEE | `baan-somtam` (DINE_IN_TABLE, โอนธนาคาร + เงินสด) |
 
-ทุกบัญชีใช้รหัสผ่าน `123456` (เปลี่ยนได้ด้วย `SEED_DEFAULT_PASSWORD` ก่อน seed ครั้งแรก)
+ทุกบัญชีใช้รหัสผ่านเดียวกัน (เปลี่ยนได้ด้วย `SEED_DEFAULT_PASSWORD` ก่อน seed ครั้งแรก; บน local stack ค่าอยู่ใน `deploy/.env.api`)
 
 **SUPER_ADMIN คนแรกของ environment จริง**: ตั้ง `BOOTSTRAP_SUPER_ADMIN_EMAIL` + `BOOTSTRAP_SUPER_ADMIN_PASSWORD`
 ตอน start ครั้งแรก (ทุก profile) — สร้างให้เฉพาะตอนที่ยังไม่มี SUPER_ADMIN เลย จากนั้นลบ env ออกได้
