@@ -74,10 +74,11 @@ public class RefreshTokenService {
     // noRollbackFor: revocations must be committed even though the caller gets an error.
     @Transactional(noRollbackFor = BusinessException.class)
     public Rotation rotate(String rawToken, PrincipalType expected, String ip, String userAgent) {
-        Instant now = clock.instant();
         String hash = TokenHasher.sha256Hex(rawToken);
         // Lock the account before the token row, in the same order as SessionRevoker.
         tokens.findPrincipalId(hash, expected).ifPresent(id -> lock.acquire(expected, id));
+        // Read after the wait: SessionRevoker skips tokens that expired meanwhile, so they must be refused here.
+        Instant now = clock.instant();
         RefreshToken token = tokens.findByTokenHash(hash)
                 .filter(t -> t.getPrincipalType() == expected)
                 .orElseThrow(() -> new BadCredentialsException("Unknown refresh token"));
