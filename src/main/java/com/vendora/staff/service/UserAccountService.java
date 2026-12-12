@@ -1,0 +1,61 @@
+package com.vendora.staff.service;
+
+import com.vendora.common.error.BusinessException;
+import com.vendora.common.error.ErrorCode;
+import com.vendora.staff.entity.User;
+import com.vendora.staff.mapper.StaffMapper;
+import com.vendora.staff.model.StaffAccount;
+import com.vendora.staff.repository.UserRepository;
+import java.time.Clock;
+import java.util.Locale;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// Public API of the staff module; other modules never touch User or UserRepository.
+@Service
+@Transactional
+public class UserAccountService {
+
+    private final UserRepository users;
+    private final StaffMapper mapper;
+    private final Clock clock;
+
+    public UserAccountService(UserRepository users, StaffMapper mapper, Clock clock) {
+        this.users = users;
+        this.mapper = mapper;
+        this.clock = clock;
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<StaffAccount> findByEmail(String email) {
+        return users.findByEmailIgnoreCase(email.toLowerCase(Locale.ROOT)).map(mapper::toAccount);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<StaffAccount> findById(long id) {
+        return users.findById(id).map(mapper::toAccount);
+    }
+
+    public void touchLastLogin(long id) {
+        users.touchLastLogin(id, clock.instant());
+    }
+
+    public void changePassword(long id, String passwordHash) {
+        users.updatePassword(id, passwordHash, clock.instant());
+    }
+
+    public StaffAccount markEmailVerified(long id) {
+        User user = load(id);
+        user.markEmailVerified(clock.instant());
+        return mapper.toAccount(user);
+    }
+
+    public StaffAccount createOwner(long companyId, String email, String passwordHash, String fullName, String locale) {
+        return mapper.toAccount(users.saveAndFlush(User.owner(companyId, email, passwordHash, fullName, locale)));
+    }
+
+    private User load(long id) {
+        return users.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+}

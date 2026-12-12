@@ -1,7 +1,7 @@
 package com.vendora.company.dto;
 
+import com.vendora.common.tenant.SlugPolicy;
 import com.vendora.common.web.Text;
-import com.vendora.company.service.SlugPolicy;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;

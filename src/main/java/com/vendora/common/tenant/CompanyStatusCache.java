@@ -3,7 +3,6 @@ package com.vendora.common.tenant;
 import com.vendora.common.config.VendoraProperties;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
-import com.vendora.company.entity.CompanyStatus;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -1,6 +1,7 @@
 package com.vendora.company.entity;
 
 import com.vendora.common.persistence.BaseEntity;
+import com.vendora.common.tenant.CompanyStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;

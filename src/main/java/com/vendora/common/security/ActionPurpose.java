@@ -1,4 +1,4 @@
-package com.vendora.auth.service;
+package com.vendora.common.security;
 
 import java.time.Duration;
 

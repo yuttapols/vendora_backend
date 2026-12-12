@@ -4,23 +4,23 @@ import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
 import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.security.PrincipalType;
+import com.vendora.common.tenant.CompanyStatus;
 import com.vendora.common.tenant.CompanyStatusCache;
-import com.vendora.company.entity.CompanyStatus;
-import com.vendora.staff.entity.User;
-import com.vendora.staff.entity.UserRole;
-import com.vendora.staff.entity.UserStatus;
-import com.vendora.staff.repository.UserRepository;
+import com.vendora.staff.model.StaffAccount;
+import com.vendora.staff.model.UserRole;
+import com.vendora.staff.model.UserStatus;
+import com.vendora.staff.service.UserAccountService;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component
 public class StaffPrincipalLoader implements PrincipalLoader {
 
-    private final UserRepository users;
+    private final UserAccountService accounts;
     private final CompanyStatusCache companyStatus;
 
-    public StaffPrincipalLoader(UserRepository users, CompanyStatusCache companyStatus) {
-        this.users = users;
+    public StaffPrincipalLoader(UserAccountService accounts, CompanyStatusCache companyStatus) {
+        this.accounts = accounts;
         this.companyStatus = companyStatus;
     }
 
@@ -31,30 +31,31 @@ public class StaffPrincipalLoader implements PrincipalLoader {
 
     @Override
     public CurrentPrincipal loadActive(long principalId) {
-        User user = users.findById(principalId).orElseThrow(() -> new BusinessException(ErrorCode.ACCOUNT_DISABLED));
-        blockedReason(user).ifPresent(code -> {
+        StaffAccount account =
+                accounts.findById(principalId).orElseThrow(() -> new BusinessException(ErrorCode.ACCOUNT_DISABLED));
+        blockedReason(account).ifPresent(code -> {
             throw new BusinessException(code);
         });
-        return principalOf(user);
+        return principalOf(account);
     }
 
-    Optional<ErrorCode> blockedReason(User user) {
-        if (user.getStatus() != UserStatus.ACTIVE) {
+    Optional<ErrorCode> blockedReason(StaffAccount account) {
+        if (account.status() != UserStatus.ACTIVE) {
             return Optional.of(ErrorCode.ACCOUNT_DISABLED);
         }
-        if (user.getCompanyId() == null) {
+        if (account.companyId() == null) {
             return Optional.empty();
         }
-        if (user.getRole() == UserRole.ADMIN_COMPANY && user.getEmailVerifiedAt() == null) {
+        if (account.role() == UserRole.ADMIN_COMPANY && account.emailVerifiedAt() == null) {
             return Optional.of(ErrorCode.EMAIL_NOT_VERIFIED);
         }
-        return companyStatus.status(user.getCompanyId()) == CompanyStatus.SUSPENDED
+        return companyStatus.status(account.companyId()) == CompanyStatus.SUSPENDED
                 ? Optional.of(ErrorCode.COMPANY_SUSPENDED)
                 : Optional.empty();
     }
 
-    static CurrentPrincipal principalOf(User user) {
+    static CurrentPrincipal principalOf(StaffAccount account) {
         return new CurrentPrincipal(
-                PrincipalType.STAFF, user.getId(), user.getRole().name(), user.getCompanyId(), user.getTokenVersion());
+                PrincipalType.STAFF, account.id(), account.role().name(), account.companyId(), account.tokenVersion());
     }
 }

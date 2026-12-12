@@ -6,7 +6,6 @@ import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.security.JwtAuthFilter;
 import com.vendora.common.security.PrincipalType;
 import com.vendora.common.web.ApiErrorWriter;
-import com.vendora.company.entity.CompanyStatus;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

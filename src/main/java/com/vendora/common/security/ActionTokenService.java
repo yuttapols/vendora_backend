@@ -1,9 +1,7 @@
-package com.vendora.auth.service;
+package com.vendora.common.security;
 
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
-import com.vendora.common.security.PrincipalType;
-import com.vendora.common.security.TokenHasher;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;

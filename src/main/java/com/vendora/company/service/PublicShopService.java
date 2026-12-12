@@ -2,11 +2,11 @@ package com.vendora.company.service;
 
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.tenant.CompanyStatus;
 import com.vendora.company.dto.PaymentSettingsDto;
 import com.vendora.company.dto.PublicShopDto;
 import com.vendora.company.entity.BusinessHour;
 import com.vendora.company.entity.Company;
-import com.vendora.company.entity.CompanyStatus;
 import com.vendora.company.mapper.CompanySettingsMapper;
 import com.vendora.company.repository.BusinessHourRepository;
 import com.vendora.company.repository.CompanyRepository;

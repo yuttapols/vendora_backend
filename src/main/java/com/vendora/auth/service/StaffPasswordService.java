@@ -1,7 +1,6 @@
 package com.vendora.auth.service;
 
 import com.vendora.auth.dto.LoginResponse;
-import com.vendora.auth.service.ActionTokenService.ActionTokenClaim;
 import com.vendora.common.audit.AuditAction;
 import com.vendora.common.audit.AuditLogService;
 import com.vendora.common.error.BusinessException;
@@ -9,15 +8,17 @@ import com.vendora.common.error.ErrorCode;
 import com.vendora.common.notification.EmailLinks;
 import com.vendora.common.notification.EmailTemplate;
 import com.vendora.common.notification.OutboxService;
+import com.vendora.common.security.ActionPurpose;
+import com.vendora.common.security.ActionTokenService;
+import com.vendora.common.security.ActionTokenService.ActionTokenClaim;
 import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.security.PasswordPolicy;
 import com.vendora.common.security.PrincipalType;
-import com.vendora.common.security.TokenVersionCache;
+import com.vendora.common.security.SessionRevoker;
 import com.vendora.common.web.ClientIpResolver.ClientInfo;
-import com.vendora.staff.entity.User;
-import com.vendora.staff.entity.UserStatus;
-import com.vendora.staff.repository.UserRepository;
-import java.time.Clock;
+import com.vendora.staff.model.StaffAccount;
+import com.vendora.staff.model.UserStatus;
+import com.vendora.staff.service.UserAccountService;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -29,65 +30,60 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class StaffPasswordService {
 
-    private final UserRepository users;
+    private final UserAccountService accounts;
     private final StaffAuthService sessions;
     private final LoginAttemptService attempts;
-    private final RefreshTokenService refreshTokens;
-    private final TokenVersionCache tokenVersions;
+    private final SessionRevoker revoker;
     private final ActionTokenService actionTokens;
     private final PasswordPolicy policy;
     private final PasswordEncoder passwordEncoder;
     private final OutboxService outbox;
     private final EmailLinks links;
     private final AuditLogService audit;
-    private final Clock clock;
     private final TransactionTemplate tx;
 
     public StaffPasswordService(
-            UserRepository users,
+            UserAccountService accounts,
             StaffAuthService sessions,
             LoginAttemptService attempts,
-            RefreshTokenService refreshTokens,
-            TokenVersionCache tokenVersions,
+            SessionRevoker revoker,
             ActionTokenService actionTokens,
             PasswordPolicy policy,
             PasswordEncoder passwordEncoder,
             OutboxService outbox,
             EmailLinks links,
             AuditLogService audit,
-            Clock clock,
             PlatformTransactionManager txManager) {
-        this.users = users;
+        this.accounts = accounts;
         this.sessions = sessions;
         this.attempts = attempts;
-        this.refreshTokens = refreshTokens;
-        this.tokenVersions = tokenVersions;
+        this.revoker = revoker;
         this.actionTokens = actionTokens;
         this.policy = policy;
         this.passwordEncoder = passwordEncoder;
         this.outbox = outbox;
         this.links = links;
         this.audit = audit;
-        this.clock = clock;
         this.tx = new TransactionTemplate(txManager);
     }
 
     // Wrong current passwords count towards the login lock, so a stolen session cannot guess forever.
     public LoginResponse change(CurrentPrincipal principal, String current, String next, ClientInfo client) {
-        User user = users.findById(principal.id()).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        String emailLower = user.getEmail().toLowerCase(Locale.ROOT);
+        StaffAccount account =
+                accounts.findById(principal.id()).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        String emailLower = account.email().toLowerCase(Locale.ROOT);
         attempts.checkNotLocked(emailLower, client.ip());
-        if (!passwordEncoder.matches(current, user.getPasswordHash())) {
+        if (!passwordEncoder.matches(current, account.passwordHash())) {
             attempts.recordFailure(emailLower, client.ip());
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_WRONG);
         }
-        policy.validate(next, user.getEmail());
+        policy.validate(next, account.email());
         String hash = passwordEncoder.encode(next);
         LoginResponse session = tx.execute(status -> {
-            int version = replacePassword(user, hash, AuditAction.PASSWORD_CHANGED, principal);
+            int version = replacePassword(account, hash, AuditAction.PASSWORD_CHANGED, principal);
             CurrentPrincipal renewed = new CurrentPrincipal(
                     principal.type(), principal.id(), principal.role(), principal.companyId(), version);
-            return sessions.newSession(user, renewed, client);
+            return sessions.newSession(account, renewed, client);
         });
         attempts.reset(emailLower);
         return session;
@@ -96,40 +92,37 @@ public class StaffPasswordService {
     // Same answer for unknown emails; the caller never learns whether an account exists.
     @Transactional
     public void forgot(String email) {
-        users.findByEmailIgnoreCase(email.toLowerCase(Locale.ROOT))
-                .filter(u -> u.getStatus() == UserStatus.ACTIVE)
-                .ifPresent(u -> {
-                    String token = actionTokens.create(PrincipalType.STAFF, u.getId(), ActionPurpose.RESET_PASSWORD);
-                    outbox.enqueue(
-                            u.getCompanyId(),
-                            EmailTemplate.RESET_PASSWORD,
-                            u.getEmail(),
-                            u.getLocale(),
-                            Map.of("name", u.getFullName(), "link", links.resetStaffPassword(token)));
-                });
+        accounts.findByEmail(email).filter(a -> a.status() == UserStatus.ACTIVE).ifPresent(a -> {
+            String token = actionTokens.create(PrincipalType.STAFF, a.id(), ActionPurpose.RESET_PASSWORD);
+            outbox.enqueue(
+                    a.companyId(),
+                    EmailTemplate.RESET_PASSWORD,
+                    a.email(),
+                    a.locale(),
+                    Map.of("name", a.fullName(), "link", links.resetStaffPassword(token)));
+        });
     }
 
     public void reset(String token, String next) {
         String emailLower = tx.execute(status -> {
             ActionTokenClaim claim = actionTokens.consume(token, ActionPurpose.RESET_PASSWORD);
-            User user = users.findById(claim.principalId())
-                    .filter(u -> claim.type() == PrincipalType.STAFF && u.getStatus() == UserStatus.ACTIVE)
+            StaffAccount account = accounts.findById(claim.principalId())
+                    .filter(a -> claim.type() == PrincipalType.STAFF && a.status() == UserStatus.ACTIVE)
                     .orElseThrow(() -> new BusinessException(ErrorCode.ACTION_TOKEN_INVALID));
-            policy.validate(next, user.getEmail());
+            policy.validate(next, account.email());
             replacePassword(
-                    user,
+                    account,
                     passwordEncoder.encode(next),
                     AuditAction.PASSWORD_RESET,
-                    StaffPrincipalLoader.principalOf(user));
-            return user.getEmail().toLowerCase(Locale.ROOT);
+                    StaffPrincipalLoader.principalOf(account));
+            return account.email().toLowerCase(Locale.ROOT);
         });
         attempts.reset(emailLower);
     }
 
-    private int replacePassword(User user, String hash, AuditAction action, CurrentPrincipal actor) {
-        users.updatePassword(user.getId(), hash, clock.instant());
-        refreshTokens.revokeAll(PrincipalType.STAFF, user.getId());
-        audit.recordAs(actor, action, user.getCompanyId(), "USER", user.getId(), null);
-        return tokenVersions.bump(PrincipalType.STAFF, user.getId());
+    private int replacePassword(StaffAccount account, String hash, AuditAction action, CurrentPrincipal actor) {
+        accounts.changePassword(account.id(), hash);
+        audit.recordAs(actor, action, account.companyId(), "USER", account.id(), null);
+        return revoker.revokeAll(PrincipalType.STAFF, account.id());
     }
 }

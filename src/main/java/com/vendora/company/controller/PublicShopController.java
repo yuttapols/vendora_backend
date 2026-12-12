@@ -1,10 +1,10 @@
 package com.vendora.company.controller;
 
-import com.vendora.auth.service.GuestCookieService;
 import com.vendora.common.ratelimit.RateLimitRule;
 import com.vendora.common.ratelimit.RateLimited;
 import com.vendora.common.response.ApiResponse;
 import com.vendora.common.tenant.TenantContext;
+import com.vendora.common.web.GuestCookieService;
 import com.vendora.company.dto.PublicShopDto;
 import com.vendora.company.service.PublicShopService;
 import jakarta.servlet.http.HttpServletRequest;

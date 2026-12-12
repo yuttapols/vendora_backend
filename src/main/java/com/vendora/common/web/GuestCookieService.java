@@ -1,4 +1,4 @@
-package com.vendora.auth.service;
+package com.vendora.common.web;
 
 import com.vendora.common.config.VendoraProperties;
 import jakarta.servlet.http.Cookie;

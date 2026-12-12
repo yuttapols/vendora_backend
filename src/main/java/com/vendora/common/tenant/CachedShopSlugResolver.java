@@ -1,7 +1,6 @@
 package com.vendora.common.tenant;
 
 import com.vendora.common.config.VendoraProperties;
-import com.vendora.company.service.SlugPolicy;
 import java.time.Duration;
 import java.util.Optional;
 import org.slf4j.Logger;

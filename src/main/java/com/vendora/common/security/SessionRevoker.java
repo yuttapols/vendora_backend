@@ -1,0 +1,37 @@
+package com.vendora.common.security;
+
+import java.time.Clock;
+import java.time.ZoneOffset;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+// BR-U4: old access tokens stop working at once and every refresh token is revoked.
+@Component
+public class SessionRevoker {
+
+    private final JdbcClient jdbc;
+    private final TokenVersionCache tokenVersions;
+    private final Clock clock;
+
+    public SessionRevoker(JdbcClient jdbc, TokenVersionCache tokenVersions, Clock clock) {
+        this.jdbc = jdbc;
+        this.tokenVersions = tokenVersions;
+        this.clock = clock;
+    }
+
+    // Returns the new token version.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int revokeAll(PrincipalType type, long principalId) {
+        jdbc.sql("""
+                        UPDATE refresh_tokens SET revoked_at = :now
+                        WHERE principal_type = :type AND principal_id = :id AND revoked_at IS NULL
+                        """)
+                .param("now", clock.instant().atOffset(ZoneOffset.UTC))
+                .param("type", type.name())
+                .param("id", principalId)
+                .update();
+        return tokenVersions.bump(type, principalId);
+    }
+}

@@ -9,6 +9,7 @@ import com.vendora.common.error.InvalidFieldsException;
 import com.vendora.common.error.InvalidFieldsException.InvalidField;
 import com.vendora.common.persistence.AfterCommit;
 import com.vendora.common.tenant.ShopSlugResolver;
+import com.vendora.common.tenant.SlugPolicy;
 import com.vendora.company.dto.BusinessHourDto;
 import com.vendora.company.dto.PaymentSettingsDto;
 import com.vendora.company.dto.ProfileDto;

@@ -1,7 +1,7 @@
 package com.vendora.company.repository;
 
+import com.vendora.common.tenant.CompanyStatus;
 import com.vendora.company.entity.Company;
-import com.vendora.company.entity.CompanyStatus;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Optional;

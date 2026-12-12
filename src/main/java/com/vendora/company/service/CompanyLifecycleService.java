@@ -1,8 +1,8 @@
 package com.vendora.company.service;
 
 import com.vendora.common.persistence.AfterCommit;
+import com.vendora.common.tenant.CompanyStatus;
 import com.vendora.common.tenant.CompanyStatusCache;
-import com.vendora.company.entity.CompanyStatus;
 import com.vendora.company.repository.CompanyRepository;
 import java.time.Clock;
 import org.springframework.stereotype.Service;

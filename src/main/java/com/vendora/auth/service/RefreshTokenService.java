@@ -97,11 +97,6 @@ public class RefreshTokenService {
                 .ifPresent(t -> t.revoke(clock.instant()));
     }
 
-    @Transactional
-    public void revokeAll(PrincipalType type, long principalId) {
-        tokens.revokeAll(type, principalId, clock.instant());
-    }
-
     public Duration ttl(PrincipalType type) {
         return type == PrincipalType.STAFF ? jwt.refreshTtlStaff() : jwt.refreshTtlCustomer();
     }

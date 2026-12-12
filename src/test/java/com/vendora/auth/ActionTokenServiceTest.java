@@ -3,11 +3,11 @@ package com.vendora.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.vendora.auth.service.ActionPurpose;
-import com.vendora.auth.service.ActionTokenService;
-import com.vendora.auth.service.ActionTokenService.ActionTokenClaim;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.security.ActionPurpose;
+import com.vendora.common.security.ActionTokenService;
+import com.vendora.common.security.ActionTokenService.ActionTokenClaim;
 import com.vendora.common.security.PrincipalType;
 import com.vendora.support.AbstractIntegrationTest;
 import java.time.Duration;

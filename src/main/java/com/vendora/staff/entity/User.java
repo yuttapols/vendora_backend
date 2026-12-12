@@ -1,6 +1,8 @@
 package com.vendora.staff.entity;
 
 import com.vendora.common.persistence.BaseEntity;
+import com.vendora.staff.model.UserRole;
+import com.vendora.staff.model.UserStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

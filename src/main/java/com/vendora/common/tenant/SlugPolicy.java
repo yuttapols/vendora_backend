@@ -1,4 +1,4 @@
-package com.vendora.company.service;
+package com.vendora.common.tenant;
 
 import java.util.Locale;
 import java.util.Optional;
