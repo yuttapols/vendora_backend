@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Update the team board.
 board.py now JOB TITLE ROUTE STEP | role NAME STATE NOTE [TASK] | urge NAME TEXT | log WHO TEXT [TASK]
-board.py task ID STATUS [RESULT] | newtask ID ITERATION TITLE OWNER
+board.py task ID STATUS [RESULT] | newtask ID ITERATION TITLE OWNER [AREA]
 board.py brief TASK DETAIL DONE_WHEN | addstep TASK ROLE TEXT | step TASK NUMBER STATUS
 board.py meet TOPIC ROLE [ROLE...] | endmeet
 board.py ask TEXT ASSUMPTION | answer NUMBER TEXT
@@ -25,6 +25,9 @@ ALIVE = FILE.with_name("pm-alive")
 FRONT = pathlib.Path(__file__).resolve().parents[4] / "vendora_frontend"
 ROLES = {"pm", "analyst", "backend-lead", "senior-backend", "database-engineer", "debugger",
          "security", "tester", "devops", "frontend-lead", "frontend"}
+KEEP_LOG = 40
+AREAS = {"backend", "frontend", "devops", "team"}
+OWNER_AREA = {"frontend": "frontend", "frontend-lead": "frontend", "devops": "devops"}
 STATES = {"idle", "working", "passed", "returned", "blocked", "locked"}
 STATUSES = {"wait", "doing", "done", "blocked"}
 ORDERS = {"got", "doing", "done", "ask"}
@@ -83,6 +86,10 @@ def listen():
         rows = [json.loads(line) for line in INBOX.read_text().splitlines()] if INBOX.exists() else []
         new = [r for r in rows if r["id"] not in known]
         if new:
+            for r in new:
+                if "re" in r:
+                    r["before"] = [{"owner": o["text"], "pm": known.get(o["id"], {}).get("reply")}
+                                   for o in rows[:rows.index(r)] if r["re"] in (o["id"], o.get("re"))]
             print(json.dumps(new, ensure_ascii=False, indent=1))
             return
         time.sleep(1)
@@ -112,9 +119,10 @@ def main(cmd, *a):
     elif cmd == "endmeet":
         b["meeting"] = None
     elif cmd == "log":
-        b["log"] = (b.get("log", []) + [{"at": now, "who": a[0], "text": a[1], "task": a[2] if len(a) > 2 else None}])[-200:]
-    elif cmd == "newtask":
-        b.setdefault("tasks", {})[a[0]] = {"iteration": a[1], "title": a[2], "owner": a[3], "status": "wait"}
+        b["log"] = (b.get("log", []) + [{"at": now, "who": a[0], "text": a[1], "task": a[2] if len(a) > 2 else None}])[-KEEP_LOG:]
+    elif cmd == "newtask" and len(a) in (4, 5) and set(a[4:]) <= AREAS:
+        b.setdefault("tasks", {})[a[0]] = {"iteration": a[1], "title": a[2], "owner": a[3], "status": "wait",
+                                            "area": a[4] if len(a) > 4 else OWNER_AREA.get(a[3], "backend")}
     elif cmd == "task" and a[1] in STATUSES:
         b["tasks"][a[0]]["status"] = a[1]
         if len(a) > 2:

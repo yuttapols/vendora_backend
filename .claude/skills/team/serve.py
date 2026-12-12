@@ -30,6 +30,16 @@ def inbox():
     return [json.loads(line) for line in INBOX.read_text().splitlines()] if INBOX.exists() else []
 
 
+STARTED = time.time()
+# Runs inside open pages: an outdated one loads itself again, but not while the owner is typing or reading a card.
+RELOAD = (";(()=>{const v=%s,t=document.getElementById('ot');if(window.PAGE===v||window.SENDING||document.querySelector('dialog[open]')"
+          "||t&&t.value&&document.activeElement===t||document.getElementById('rt')?.value)return;try{sessionStorage.draft=t?t.value:''}catch{}location.reload()})()")
+
+
+def version():
+    return f"{STARTED}-{PAGE.stat().st_mtime}"
+
+
 synced = {"at": 0.0, "file": 0.0, "text": ""}
 
 
@@ -54,11 +64,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, "text/plain", "forbidden")
         path = self.path.split("?")[0]
         if path == "/":
-            script = f"<script>window.TOKEN={json.dumps(TOKEN)}</script></head>"
+            script = f"<script>window.TOKEN={json.dumps(TOKEN)};window.PAGE={json.dumps(version())}</script></head>"
             return self.reply(200, "text/html", PAGE.read_text().replace("</head>", script, 1))
         if path == "/.team/board-data.js":
+            # A script tag on another website sends our Host too; only Sec-Fetch-Site tells it apart.
+            if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+                return self.reply(403, "text/plain", "forbidden")
             alive = ALIVE.exists() and time.time() - ALIVE.stat().st_mtime < 15
-            extra = f";window.INBOX={json.dumps(inbox()[-20:])};window.PM_ALIVE={json.dumps(alive)}"
+            extra = f";window.INBOX={json.dumps(inbox()[-40:])};window.PM_ALIVE={json.dumps(alive)}" + RELOAD % json.dumps(version())
             return self.reply(200, "text/javascript", (board_text() if board.FILE.exists() else "window.BOARD={}") + extra)
         return self.reply(404, "text/plain", "not found")
 
@@ -74,13 +87,19 @@ class Handler(BaseHTTPRequestHandler):
         if not length.isdigit() or int(length) > MAX_BODY:
             return self.reply(413, "text/plain", "too large")
         try:
-            text = json.loads(self.rfile.read(int(length)))["text"].strip()
+            sent = json.loads(self.rfile.read(int(length)))
+            text, to = sent["text"].strip(), sent.get("re")
         except (ValueError, KeyError, TypeError, AttributeError):
             return self.reply(400, "text/plain", "bad request")
         if not text or len(text) > MAX_TEXT:
             return self.reply(400, "text/plain", "empty or too long")
+        first = next((o for o in inbox() if o["id"] == to), None) if to else None
+        if to and not first:
+            return self.reply(400, "text/plain", "unknown message")
         order = {"id": secrets.token_hex(4), "text": text,
                  "at": datetime.datetime.now().astimezone().isoformat(timespec="seconds")}
+        if first:
+            order["re"] = first.get("re", first["id"])
         TEAM.mkdir(exist_ok=True)
         with INBOX.open("a") as f:
             f.write(json.dumps(order) + "\n")
@@ -94,6 +113,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.end_headers()
         self.wfile.write(data)
 
