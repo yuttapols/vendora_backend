@@ -59,6 +59,11 @@ public class Customer extends TenantScopedEntity {
         return c;
     }
 
+    public void changeProfile(String displayName, String locale) {
+        this.displayName = displayName;
+        this.locale = locale;
+    }
+
     public String getPhone() {
         return phone;
     }

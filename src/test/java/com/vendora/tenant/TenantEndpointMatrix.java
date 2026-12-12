@@ -16,10 +16,22 @@ final class TenantEndpointMatrix {
         SELF_SCOPED
     }
 
-    // Two shops with the same kind of data. The caller is the owner of shop A.
-    record Shops(long a, long b, long ownerA, long ownerB) {}
+    // Who sends the request: the owner of shop A, or a member of shop A.
+    enum Caller {
+        STAFF_A,
+        CUSTOMER_A
+    }
 
-    record Probe(HttpMethod method, String path, Expect expect, Object body, Function<Shops, Object[]> pathVars) {}
+    // Two shops with the same kind of data.
+    record Shops(long a, long b, long ownerA, long ownerB, long customerA) {}
+
+    record Probe(
+            HttpMethod method,
+            String path,
+            Expect expect,
+            Object body,
+            Function<Shops, Object[]> pathVars,
+            Caller caller) {}
 
     static final Map<String, Probe> ROWS = new TreeMap<>();
 
@@ -63,15 +75,51 @@ final class TenantEndpointMatrix {
         notFound("POST", "/api/v1/admin/staff/{id}/resend-invite", null, s -> new Object[] {s.ownerB()});
     }
 
+    // A member of shop A calls the customer API of shop B.
+    static {
+        String base = "/api/v1/customer/shops/{slug}";
+        customer(
+                "POST",
+                base + "/register",
+                Map.of("phone", "0822222222", "password", "Latte2026z", "displayName", "X"));
+        customer("POST", base + "/login", Map.of("identifier", "0811111111", "password", "Latte2026z"));
+        customer("POST", base + "/refresh", null);
+        customer("POST", base + "/logout", null);
+        customer("POST", base + "/forgot-password", Map.of("email", "member@b.test"));
+        customer("POST", base + "/reset-password", Map.of("token", "x", "newPassword", "Latte2026z"));
+        customer("GET", base + "/me", null);
+        customer("PATCH", base + "/me", Map.of("displayName", "Hacked", "locale", "en"));
+    }
+
     private TenantEndpointMatrix() {}
 
+    private static void customer(String method, String path, Object body) {
+        ROWS.put(
+                method + " " + path,
+                new Probe(
+                        HttpMethod.valueOf(method),
+                        path,
+                        Expect.FORBIDDEN,
+                        body,
+                        s -> new Object[] {"shop-b"},
+                        Caller.CUSTOMER_A));
+    }
+
     private static void notFound(String method, String path, Object body, Function<Shops, Object[]> pathVars) {
-        ROWS.put(method + " " + path, new Probe(HttpMethod.valueOf(method), path, Expect.NOT_FOUND, body, pathVars));
+        ROWS.put(
+                method + " " + path,
+                new Probe(HttpMethod.valueOf(method), path, Expect.NOT_FOUND, body, pathVars, Caller.STAFF_A));
     }
 
     private static void selfScoped(String method, String path, Object body) {
         ROWS.put(
                 method + " " + path,
-                new Probe(HttpMethod.valueOf(method), path, Expect.SELF_SCOPED, body, s -> new Object[0]));
+                new Probe(
+                        HttpMethod.valueOf(method),
+                        path,
+                        Expect.SELF_SCOPED,
+                        body,
+                        s -> new Object[0],
+                        Caller.STAFF_A));
     }
 }

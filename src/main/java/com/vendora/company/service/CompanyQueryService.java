@@ -2,6 +2,7 @@ package com.vendora.company.service;
 
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.tenant.CompanyStatus;
 import com.vendora.company.dto.CompanyAccessDto;
 import com.vendora.company.dto.CompanySummaryDto;
 import com.vendora.company.dto.ThemeDto;
@@ -32,6 +33,15 @@ public class CompanyQueryService {
                 Capabilities.of(c.getShopType(), c.isPointsEnabled()),
                 c.isEmployeeCanAdjustStock(),
                 c.isEmployeeCanViewReports());
+    }
+
+    // Customers may sign up and sign in only at an active, published shop.
+    public CompanySummaryDto requireOpenToCustomers(long companyId) {
+        Company c = find(companyId);
+        if (c.getStatus() != CompanyStatus.ACTIVE || !c.isPublished()) {
+            throw new BusinessException(ErrorCode.SHOP_NOT_PUBLISHED);
+        }
+        return toSummary(c);
     }
 
     private Company find(long companyId) {

@@ -55,7 +55,7 @@ class TenantIsolationTest extends AbstractIntegrationTest {
         Map<String, String> before = rowsOf(shops.b());
         var request = http.method(probe.method())
                 .uri(probe.path(), probe.pathVars().apply(shops))
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + auth.staffToken(shops.ownerA()));
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(probe, shops));
         var response = probe.body() == null
                 ? request.exchange()
                 : request.body(probe.body()).exchange();
@@ -76,6 +76,13 @@ class TenantIsolationTest extends AbstractIntegrationTest {
         }
     }
 
+    private String token(Probe probe, Shops shops) {
+        return switch (probe.caller()) {
+            case STAFF_A -> auth.staffToken(shops.ownerA());
+            case CUSTOMER_A -> auth.customerToken(shops.customerA(), shops.a());
+        };
+    }
+
     private Shops shops() {
         long a = shop("shop-a");
         long b = shop("shop-b");
@@ -86,6 +93,7 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 .param("s", SECRET_OF_B)
                 .param("b", b)
                 .update();
+        TestDataFactory.customer(jdbc, b, "0811111111");
         jdbc.sql("UPDATE company_payment_settings SET promptpay_account_name = :s WHERE company_id = :b")
                 .param("s", SECRET_OF_B)
                 .param("b", b)
@@ -94,7 +102,8 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 a,
                 b,
                 TestDataFactory.staff(jdbc, a, "owner@a.test", "ADMIN_COMPANY"),
-                TestDataFactory.staff(jdbc, b, "owner@b.test", "ADMIN_COMPANY"));
+                TestDataFactory.staff(jdbc, b, "owner@b.test", "ADMIN_COMPANY"),
+                TestDataFactory.customer(jdbc, a, "0811111111"));
     }
 
     private long shop(String slug) {
