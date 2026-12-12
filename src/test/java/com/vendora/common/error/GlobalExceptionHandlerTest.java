@@ -19,7 +19,7 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
                 .jsonPath("$.status")
                 .isEqualTo("E")
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-01012")
+                .isEqualTo("ER-001-012")
                 .jsonPath("$.errorDesc")
                 .isEqualTo("Action would leave the shop without an active ADMIN_COMPANY")
                 .jsonPath("$.displayMessage")
@@ -51,7 +51,7 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
                 .isBadRequest()
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-00001")
+                .isEqualTo("ER-000-001")
                 .jsonPath("$.data.fieldErrors[?(@.field=='name')].message")
                 .isEqualTo("กรุณากรอกข้อมูล")
                 .jsonPath("$.data.fieldErrors[?(@.field=='phone')].code")
@@ -84,7 +84,7 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
                 .isBadRequest()
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-00002");
+                .isEqualTo("ER-000-002");
     }
 
     @Test
@@ -136,7 +136,7 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
                 .isEqualTo(409)
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-02001");
+                .isEqualTo("ER-002-001");
     }
 
     @Test

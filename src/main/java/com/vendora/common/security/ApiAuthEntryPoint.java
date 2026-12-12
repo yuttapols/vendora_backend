@@ -11,7 +11,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
 
-// Expired token -> ER-01005 so the client knows to refresh; anything else -> system 401.
+// Expired token -> ER-001-005 so the client knows to refresh; anything else -> system 401.
 @Component
 public class ApiAuthEntryPoint implements AuthenticationEntryPoint {
 

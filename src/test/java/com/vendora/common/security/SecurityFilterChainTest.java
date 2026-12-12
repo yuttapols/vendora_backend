@@ -77,7 +77,7 @@ class SecurityFilterChainTest extends AbstractIntegrationTest {
                 .isUnauthorized()
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-01005");
+                .isEqualTo("ER-001-005");
     }
 
     @Test
@@ -171,7 +171,7 @@ class SecurityFilterChainTest extends AbstractIntegrationTest {
                 .isForbidden()
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-02004")
+                .isEqualTo("ER-002-004")
                 .jsonPath("$.displayMessage")
                 .isNotEmpty();
     }
@@ -204,7 +204,7 @@ class SecurityFilterChainTest extends AbstractIntegrationTest {
                 .isForbidden()
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-02004");
+                .isEqualTo("ER-002-004");
     }
 
     @Test
@@ -219,7 +219,7 @@ class SecurityFilterChainTest extends AbstractIntegrationTest {
                 .isForbidden()
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-01013");
+                .isEqualTo("ER-001-013");
         http.get()
                 .uri("/api/v1/customer/shops/shop-a/__test/me")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -248,7 +248,7 @@ class SecurityFilterChainTest extends AbstractIntegrationTest {
                 .isNotFound()
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-00004");
+                .isEqualTo("ER-000-004");
     }
 
     @Test

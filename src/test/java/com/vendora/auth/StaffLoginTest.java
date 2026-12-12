@@ -99,18 +99,18 @@ class StaffLoginTest extends AbstractIntegrationTest {
     @Test
     void BR_U3_fiveFailures_locksAccountFor15Minutes() {
         for (int i = 0; i < 5; i++) {
-            expectError(login("owner@a.test", "wrong-pass1"), 401, "ER-01001");
+            expectError(login("owner@a.test", "wrong-pass1"), 401, "ER-001-001");
         }
         login("owner@a.test", PASSWORD)
                 .expectStatus()
                 .isEqualTo(423)
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-01002")
+                .isEqualTo("ER-001-002")
                 .jsonPath("$.displayMessage")
                 .value(String.class, m -> assertThat(m).contains("15"));
         clock.advance(Duration.ofMinutes(14));
-        expectError(login("owner@a.test", PASSWORD), 423, "ER-01002");
+        expectError(login("owner@a.test", PASSWORD), 423, "ER-001-002");
         clock.advance(Duration.ofMinutes(1));
         login("owner@a.test", PASSWORD).expectStatus().isOk();
     }
@@ -122,7 +122,7 @@ class StaffLoginTest extends AbstractIntegrationTest {
         }
         login("owner@a.test", PASSWORD).expectStatus().isOk();
         clock.advance(Duration.ofMinutes(1));
-        expectError(login("owner@a.test", "wrong-pass1"), 401, "ER-01001");
+        expectError(login("owner@a.test", "wrong-pass1"), 401, "ER-001-001");
         login("owner@a.test", PASSWORD).expectStatus().isOk();
     }
 
@@ -134,7 +134,7 @@ class StaffLoginTest extends AbstractIntegrationTest {
         for (int i = 0; i < 2; i++) {
             login("owner@a.test", "wrong-pass1");
         }
-        expectError(login("owner@a.test", PASSWORD), 423, "ER-01002");
+        expectError(login("owner@a.test", PASSWORD), 423, "ER-001-002");
     }
 
     @Test
@@ -143,29 +143,29 @@ class StaffLoginTest extends AbstractIntegrationTest {
             if (i == 10) {
                 clock.advance(Duration.ofMinutes(1));
             }
-            expectError(login("nobody" + i + "@a.test", "wrong-pass1"), 401, "ER-01001");
+            expectError(login("nobody" + i + "@a.test", "wrong-pass1"), 401, "ER-001-001");
         }
         clock.advance(Duration.ofMinutes(1));
-        expectError(login("owner@a.test", PASSWORD), 423, "ER-01002");
+        expectError(login("owner@a.test", PASSWORD), 423, "ER-001-002");
         clock.advance(Duration.ofMinutes(15));
         login("owner@a.test", PASSWORD).expectStatus().isOk();
     }
 
     @Test
     void login_unknownEmailAndWrongPassword_sameErrorCode() {
-        expectError(login("nobody@a.test", "wrong-pass1"), 401, "ER-01001");
-        expectError(login("owner@a.test", "wrong-pass1"), 401, "ER-01001");
+        expectError(login("nobody@a.test", "wrong-pass1"), 401, "ER-001-001");
+        expectError(login("owner@a.test", "wrong-pass1"), 401, "ER-001-001");
     }
 
     @Test
     void login_invitedUserWithoutPassword_looksLikeWrongPassword() {
         jdbc.sql("UPDATE users SET status = 'INVITED', password_hash = NULL").update();
-        expectError(login("owner@a.test", PASSWORD), 401, "ER-01001");
+        expectError(login("owner@a.test", PASSWORD), 401, "ER-001-001");
     }
 
     @Test
     void login_passwordLongerThan72Bytes_isJustWrong() {
-        expectError(login("owner@a.test", "ก".repeat(60) + "1"), 401, "ER-01001");
+        expectError(login("owner@a.test", "ก".repeat(60) + "1"), 401, "ER-001-001");
     }
 
     @Test
@@ -187,20 +187,20 @@ class StaffLoginTest extends AbstractIntegrationTest {
     @Test
     void login_disabledUser_returnsAccountDisabled() {
         jdbc.sql("UPDATE users SET status = 'DISABLED'").update();
-        expectError(login("owner@a.test", PASSWORD), 403, "ER-01003");
-        expectError(login("owner@a.test", "wrong-pass1"), 401, "ER-01001");
+        expectError(login("owner@a.test", PASSWORD), 403, "ER-001-003");
+        expectError(login("owner@a.test", "wrong-pass1"), 401, "ER-001-001");
     }
 
     @Test
     void login_unverifiedOwner_returnsEmailNotVerified() {
         jdbc.sql("UPDATE users SET email_verified_at = NULL").update();
-        expectError(login("owner@a.test", PASSWORD), 403, "ER-01004");
+        expectError(login("owner@a.test", PASSWORD), 403, "ER-001-004");
     }
 
     @Test
     void login_suspendedCompany_returnsCompanySuspended() {
         jdbc.sql("UPDATE companies SET status = 'SUSPENDED'").update();
-        expectError(login("owner@a.test", PASSWORD), 403, "ER-02004");
+        expectError(login("owner@a.test", PASSWORD), 403, "ER-002-004");
     }
 
     @Test

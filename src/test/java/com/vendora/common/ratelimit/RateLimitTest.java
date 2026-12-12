@@ -35,7 +35,7 @@ class RateLimitTest extends AbstractIntegrationTest {
                 .valueEquals(HttpHeaders.RETRY_AFTER, "40")
                 .expectBody()
                 .jsonPath("$.errorCode")
-                .isEqualTo("ER-00007")
+                .isEqualTo("ER-000-007")
                 .jsonPath("$.data.retryAfterSeconds")
                 .isEqualTo(40);
     }

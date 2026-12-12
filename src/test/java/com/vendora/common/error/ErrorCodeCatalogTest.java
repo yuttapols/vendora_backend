@@ -12,7 +12,7 @@ class ErrorCodeCatalogTest {
     @ParameterizedTest
     @EnumSource(ErrorCode.class)
     void codeFollowsFormatAndHasCause(ErrorCode code) {
-        assertThat(code.code()).matches("^ER-0[0-6][0-9]{3}$");
+        assertThat(code.code()).matches("^ER-00[0-6]-[0-9]{3}$");
         assertThat(code.description()).isNotBlank().doesNotStartWith(code.name());
         assertThat(code.httpStatus().isError()).isTrue();
     }
@@ -24,9 +24,9 @@ class ErrorCodeCatalogTest {
 
     @Test
     void wellKnownCodesNeverChange() {
-        assertThat(ErrorCode.VALIDATION.code()).isEqualTo("ER-00001");
-        assertThat(ErrorCode.INVALID_CREDENTIALS.code()).isEqualTo("ER-01001");
-        assertThat(ErrorCode.ACCOUNT_LOCKED.code()).isEqualTo("ER-01002");
-        assertThat(ErrorCode.SLUG_TAKEN.code()).isEqualTo("ER-02001");
+        assertThat(ErrorCode.VALIDATION.code()).isEqualTo("ER-000-001");
+        assertThat(ErrorCode.INVALID_CREDENTIALS.code()).isEqualTo("ER-001-001");
+        assertThat(ErrorCode.ACCOUNT_LOCKED.code()).isEqualTo("ER-001-002");
+        assertThat(ErrorCode.SLUG_TAKEN.code()).isEqualTo("ER-002-001");
     }
 }
