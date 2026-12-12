@@ -42,14 +42,18 @@ fi
 max="${BACKUP_MAX_MB:-1000}"
 [ "$(wc -c <"$file")" -le $((max * 1000000)) ] ||
   fail "NOT sent: $file is larger than $max MB and could not be decrypted again. It is kept here only (README, Backup)"
+[ "$(wc -c <"$file")" -le $((max * 700000)) ] ||
+  echo "WARNING: the dump is almost too large. Over $max MB it is not sent any more: split it before that (README, Backup)" >&2
 openssl cms -encrypt -binary -stream -aes-256-gcm -outform DER -in "$file" -out "$file.cms.part" backup-public.pem
 
+# The defaults of rclone try for more than 10 minutes when the storage does not answer.
+rc() { rclone --retries 2 --low-level-retries 3 "$@"; }
 digest() { openssl dgst -sha256 -r | cut -d' ' -f1; }
-size() { rclone lsf --format s "${1%/*}/" --include "${1##*/}" 2>/dev/null || true; }
+size() { rc lsf --format s "${1%/*}/" --include "${1##*/}" 2>/dev/null || true; }
 # Reads the copy back: only what arrived intact counts, and only that is written down in sent.txt.
 send() {
-  rclone copyto --immutable "$file.cms.part" "$BACKUP_REMOTE/$1"
-  [ "$(rclone cat "$BACKUP_REMOTE/$1" | digest)" = "$(digest <"$file.cms.part")" ] || fail "$1 arrived damaged"
+  rc copyto --immutable "$file.cms.part" "$BACKUP_REMOTE/$1"
+  [ "$(rc cat "$BACKUP_REMOTE/$1" | digest)" = "$(digest <"$file.cms.part")" ] || fail "$1 arrived damaged"
   echo "$BACKUP_REMOTE/$1 $(wc -c <"$file.cms.part" | tr -d ' ')" >>backups/sent.txt
   echo "sent $1"
 }

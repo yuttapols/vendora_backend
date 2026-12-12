@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the images, starts the stack and waits until everything is healthy.
+# This machine only: builds the images, starts the stack and waits until everything is healthy.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+! grep -qs '^COMPOSE_FILE=.*prod' .env || { echo "This is production, use scripts/deploy.sh" >&2; exit 1; }
 [ -f .env ] && [ -f .env.api ] || ./scripts/init-env.sh
 docker compose build
 docker compose up -d --wait --wait-timeout 180

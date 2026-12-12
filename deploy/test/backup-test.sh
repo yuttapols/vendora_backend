@@ -3,13 +3,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 T="$(mktemp -d)"
+P=vendora-backup-test
+export COMPOSE_PROJECT_NAME="$P"
+. deploy/test/cleanup.sh
 mkdir -p "$T/project/deploy" "$T/remote" "$T/secret"
 cp -R docker .gitignore "$T/project/"
 cp deploy/.env.backup.example "$T/project/"
 cp -R deploy/scripts "$T/project/deploy/scripts"
 cp deploy/test/docker-compose.yml "$T/project/deploy/docker-compose.yml"
 cd "$T/project/deploy"
-trap 'kill "${PING_PID:-}" ${SESSIONS:-} 2>/dev/null || true; docker compose down -v >/dev/null 2>&1; rm -rf "$T"' EXIT
 
 ok() { echo "ok   $1"; }
 fail() { echo "FAIL $1" >&2; cat "$T/out" >&2 2>/dev/null || true; exit 1; }
@@ -27,12 +29,12 @@ sql "CREATE TABLE flyway_schema_history (version text, success boolean);
      INSERT INTO flyway_schema_history VALUES ('1', true);
      CREATE TABLE companies (id bigint PRIMARY KEY, name text);
      INSERT INTO companies VALUES (1, 'ร้านกาแฟ'), (2, 'บ้านส้มตำ');
-     CREATE TABLE filler AS SELECT md5(n::text) FROM generate_series(1, 5000) n;"
+     CREATE TABLE filler AS SELECT md5(n::text) FROM generate_series(1, 45000) n;"
 
 passes "without a remote the dump stays on this machine" scripts/backup.sh
 says "NOT sent"
 real="$(command -v docker)"
-shim docker "case \"\$*\" in *pg_dump*) '$real' \"\$@\" | head -c 60000 ;; *) exec '$real' \"\$@\" ;; esac"
+shim docker "case \"\$*\" in *pg_dump*) '$real' \"\$@\" | head -c 500000 ;; *) exec '$real' \"\$@\" ;; esac"
 refuses "a dump that was cut off is not a backup" env PATH="$T/bin:$PATH" scripts/backup.sh cut-off
 rm -r "$T/bin"
 
@@ -60,7 +62,7 @@ class H(http.server.BaseHTTPRequestHandler):
 s = http.server.HTTPServer(("127.0.0.1", 0), H)
 open(sys.argv[2], "w").write(str(s.server_port)); s.serve_forever()
 PY
-PING_PID=$!
+PIDS=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$T/port" ] && break; sleep 0.3; done
 settings() { # BACKUP_REMOTE, BACKUP_PING_URL; written into the example the way a person does it
   local url; url="$(sed 's/&/\\&/g' <<<"$2")"
@@ -94,6 +96,16 @@ says "could not be decrypted"
 [ -s backups/vendora-too-large.dump ] || fail "the large dump is kept here"
 ok "the large dump is kept here"
 equals "$(count "$T/remote")" 0 "nothing was sent"
+within() { # seconds, command: a command that is still busy then is stopped and counts as a success that nobody expects
+  python3 -c 'import os, signal, subprocess, sys
+p = subprocess.Popen(sys.argv[2:], start_new_session=True)
+try: sys.exit(p.wait(int(sys.argv[1])))
+except subprocess.TimeoutExpired: os.killpg(p.pid, signal.SIGKILL); p.wait(); print("still busy")' "$@"
+}
+settings r2:bucket/folder "$PING"
+sed "s|_ENDPOINT=|&http://127.0.0.1:1|; s|_KEY_ID=|&x|; s|_ACCESS_KEY=|&x|" .env.backup >"$T/r2" && cp "$T/r2" .env.backup
+refuses "storage that does not answer fails the backup within a minute" within 60 scripts/backup.sh no-answer
+settings "$T/remote" "$PING"
 equals "$(pings)" 0 "a failed backup does not report success"
 [ -e backups/vendora-20250101-030000.dump ] || fail "nothing is deleted after a failed upload"
 ok "nothing is deleted after a failed upload"
@@ -113,7 +125,8 @@ equals "$(count backups ! -name 'vendora-*.dump' ! -name sent.txt)" 0 "no tempor
 equals "$(find backups -type f -perm -004 -name "vendora-$(date +%Y)*" | wc -l | tr -d ' ')" 0 "dumps are private to their owner"
 
 sleep 1
-passes "second backup" scripts/backup.sh
+passes "second backup" env BACKUP_MAX_MB=1 scripts/backup.sh
+says "almost too large"
 equals "$(count "$T/remote/regular")" 2 "second run adds a regular copy"
 equals "$(count "$T/remote/daily")/$(count "$T/remote/weekly")" 1/1 "one copy a day and a week"
 for tier in daily weekly; do
@@ -171,6 +184,7 @@ equals "$(sql 'SELECT string_agg(id::text, $$,$$ ORDER BY id) FROM companies')" 
 says "is kept as"
 kept="$(sed -n 's/.*is kept as //p' "$T/out")"
 passes "undo of the restore" yes_restore "$kept"
+says "free disk"
 equals "$(sql 'SELECT string_agg(id::text, $$,$$ ORDER BY id) FROM companies')" 1,9 "the data from before the restore is back"
 grep -qF "dropdb -U postgres" "$T/out" || fail "it says how to delete the kept database"
 ok "it says how to delete the kept database"
@@ -180,6 +194,7 @@ admin "CREATE DATABASE empty"
 docker compose exec -T postgres pg_dump -U postgres -Fc empty >backups/vendora-empty.dump </dev/null
 refuses "a dump of an empty database is not restored" yes_restore backups/vendora-empty.dump
 says "not a complete Vendora database"
+equals "$(admin "SELECT count(*) FROM pg_database WHERE datname = 'vendora_restoring'")" 0 "what was loaded of it is deleted"
 equals "$(sql 'SELECT string_agg(id::text, $$,$$ ORDER BY id) FROM companies')" 1,9 "the database is untouched after that too"
 
 # Somebody looks into both databases while the names change.
@@ -189,10 +204,28 @@ for name in vendora vendora_restoring; do
     sleep 0.1
   done) &
   SESSIONS="${SESSIONS:-} $!"
+  PIDS="$PIDS $!"
 done
 passes "restore with open sessions" yes_restore "$got"
 kill $SESSIONS 2>/dev/null || true
 equals "$(sql 'SELECT string_agg(id::text, $$,$$ ORDER BY id) FROM companies')" 1,2 "the data of the backup is there"
+
+shim docker "case \"\$*\" in *FLUSHALL*) exit 1 ;; *) exec '$real' \"\$@\" ;; esac"
+refuses "a restore that breaks off after the change" env PATH="$T/bin:$PATH" bash -c 'echo yes | scripts/restore.sh "$1"' - "$got"
+says "is kept as"
+says "THE DATABASE IS REPLACED"
+shim docker "case \"\$*\" in *'RENAME TO'*) exit 1 ;; *) exec '$real' \"\$@\" ;; esac"
+refuses "a change of names that fails" env PATH="$T/bin:$PATH" bash -c 'echo yes | scripts/restore.sh "$1"' - "$got"
+says "Nothing changed"
+equals "$(docker inspect -f '{{.State.Running}}' "$P-api-1")" true "the API runs again after that"
+shim docker "case \"\$*\" in *'stop api'*) '$real' \"\$@\"; kill -TERM \$PPID ;; *) exec '$real' \"\$@\" ;; esac"
+refuses "a restore that is interrupted" env PATH="$T/bin:$PATH" bash -c 'echo yes | scripts/restore.sh "$1"' - "$got"
+says "THE API IS STOPPED"
+equals "$(admin "SELECT count(*) FROM pg_database WHERE datname = 'vendora_restoring'")" 0 "it leaves no half-loaded database"
+rm -r "$T/bin"
+passes "the restore after that" yes_restore "$got"
+listed="$(grep -oE 'vendora_before_restore_[0-9_]+ +\|' "$T/out" | sort -u | wc -l | tr -d ' ')"
+equals "$listed" "$(admin "SELECT count(*) FROM pg_database WHERE datname LIKE 'vendora_before_restore_%'")" "all kept databases are listed"
 
 admin "DROP DATABASE vendora WITH (FORCE)"
 passes "restore when there is no database at all" yes_restore "$got"

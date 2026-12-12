@@ -1,0 +1,22 @@
+# Added by prod-test.sh on top of the production files: own name, own ports, own addresses, no Let's Encrypt, no real mail.
+name: vendora-prodtest
+services:
+  caddy:
+    ports: !override ["127.0.0.1:18880:80", "127.0.0.1:18443:443"]
+    environment: { CADDY_TLS: "${TEST_CADDY_TLS:-local_certs}" }
+    image: caddy:2-alpine
+    pull_policy: never
+  api:
+    deploy: { resources: { limits: { cpus: '2' } } }
+    environment: { TRUSTED_PROXY_REGEX: '172\.29\.\d+\.\d+' }
+  # The names these images have on this machine; prod-test.sh compares their versions with the production file.
+  postgres: { image: postgres:17-alpine, pull_policy: never }
+  redis: { image: redis:7.4-alpine, pull_policy: never }
+  # A mail server that cannot encrypt: the API must refuse to give it a password or a mail.
+  mail:
+    image: axllent/mailpit:v1.21
+    pull_policy: never
+    networks: [backend]
+networks:
+  backend:
+    ipam: !override { config: [{ subnet: 172.29.0.0/16 }] }
