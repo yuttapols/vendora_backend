@@ -64,6 +64,12 @@ def front(b, now):
     }
 
 
+# "1" and "Iteration 1" are the same iteration on the board.
+def iteration(text):
+    m = re.fullmatch(r"(?:it(?:er(?:ation)?)?\.?\s*)?0*(\d+)", text.strip(), re.I | re.A)
+    return f"Iteration {m[1]}" if m else text.strip()
+
+
 def start(b, role, note, task, now):
     old = b.setdefault("roles", {}).get(role, {})
     since = old["since"] if old.get("task") == task and "since" in old else now
@@ -125,7 +131,7 @@ def main(cmd, *a):
     elif cmd == "log":
         b["log"] = (b.get("log", []) + [{"at": now, "who": a[0], "text": a[1], "task": a[2] if len(a) > 2 else None}])[-KEEP_LOG:]
     elif cmd == "newtask" and len(a) in (4, 5) and set(a[4:]) <= AREAS:
-        b.setdefault("tasks", {})[a[0]] = {"iteration": a[1], "title": a[2], "owner": a[3], "status": "wait",
+        b.setdefault("tasks", {})[a[0]] = {"iteration": iteration(a[1]), "title": a[2], "owner": a[3], "status": "wait",
                                             "area": a[4] if len(a) > 4 else OWNER_AREA.get(a[3], "backend")}
     elif cmd == "task" and a[1] in STATUSES:
         b["tasks"][a[0]]["status"] = a[1]
