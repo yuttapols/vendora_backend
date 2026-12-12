@@ -24,7 +24,7 @@ INBOX = FILE.with_name("inbox.jsonl")
 ALIVE = FILE.with_name("pm-alive")
 FRONT = pathlib.Path(__file__).resolve().parents[4] / "vendora_frontend"
 ROLES = {"pm", "analyst", "architect", "database-engineer", "programmer", "debugger",
-         "reviewer", "security", "tester", "devops", "frontend"}
+         "reviewer", "security", "tester", "devops", "senior-backend", "frontend-lead", "frontend", "frontend-reviewer"}
 STATES = {"idle", "working", "passed", "returned", "blocked", "locked"}
 STATUSES = {"wait", "doing", "done", "blocked"}
 ORDERS = {"got", "doing", "done", "ask"}

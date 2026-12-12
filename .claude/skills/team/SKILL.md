@@ -66,6 +66,8 @@ PM เขียนคนเดียวด้วย `python3 .claude/skills/team
 - `meet "หัวข้อ" pm programmer reviewer` ตอน PM แตกงาน ไกล่เกลี่ย finding หรือสรุปก่อนขอ G0, G1, G6 แล้วสั่ง `endmeet` เมื่อตัดสินเสร็จ ตัวละครจะเดินเข้าห้องประชุม แต่การตัดสินจริงยังอยู่ในเอกสารของงาน
 - `role reviewer working "ตรวจ diff" VDR-201` ใส่เลขงานทุกครั้งที่มอบ เพื่อให้เห็นว่าใครถืองานอะไรและถือมานานเท่าไร หนึ่งคนถือหนึ่งงาน
 - ตอนแตกงานใส่ `brief`, `addstep` ทุกขั้น และใส่เลขงานท้าย `log` ผู้ใช้กดตัวละครหรือแถวงานเพื่อดูข้อมูลนี้
+- กระดานแบ่งตาม repo: Backend Lead คือ architect และ Backend Reviewer คือ reviewer ส่วน Senior Frontend คือ session หน้าบ้านที่ทำงานจริง
+- senior-backend, frontend-lead, frontend-reviewer มีแค่บนกระดาน ยังไม่มีไฟล์ agent ห้ามขึ้นสถานะว่ากำลังทำถ้าไม่มีใครทำจริง
 - งาน frontend เป็นของอีกคน ทีมนี้ไม่มอบและไม่แก้ `serve.py` ดึงสถานะจาก git ใน `../vendora_frontend` ให้เอง (อ่านอย่างเดียว) ถ้าเปิดไฟล์ตรง ๆ ให้สั่ง `front`
 - สถานะตำแหน่ง: idle, working, passed, returned, blocked, locked สั่ง `passed` แล้วกระดานจะปลดงานออกจากมือและขึ้นว่า "ว่าง" คนนั้นเดินไปมุมพัก
 - สถานะงาน: wait, doing, done, blocked
