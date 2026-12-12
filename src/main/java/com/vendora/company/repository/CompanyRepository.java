@@ -2,6 +2,7 @@ package com.vendora.company.repository;
 
 import com.vendora.common.tenant.CompanyStatus;
 import com.vendora.company.entity.Company;
+import com.vendora.company.entity.ShopType;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Optional;
@@ -23,6 +24,11 @@ public interface CompanyRepository extends JpaRepository<Company, Long> {
     @Modifying
     @Query("update Company c set c.status = :to, c.updatedAt = :now where c.id = :id and c.status = :from")
     int changeStatus(Long id, CompanyStatus from, CompanyStatus to, Instant now);
+
+    // shop_type is not updatable through the entity on purpose (BR-C3).
+    @Modifying
+    @Query("update Company c set c.shopType = :shopType, c.updatedAt = :now where c.id = :id")
+    void changeShopType(Long id, ShopType shopType, Instant now);
 
     // BR-C10: cash only, open every day 10:00-20:00.
     @Modifying

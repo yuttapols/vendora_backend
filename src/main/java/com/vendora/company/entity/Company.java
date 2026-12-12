@@ -150,6 +150,16 @@ public class Company extends BaseEntity {
         this.temporarilyClosed = temporarilyClosed;
     }
 
+    public void suspend(String reason) {
+        status = CompanyStatus.SUSPENDED;
+        suspendedReason = reason;
+    }
+
+    public void activate() {
+        status = CompanyStatus.ACTIVE;
+        suspendedReason = null;
+    }
+
     public void publish(Instant now) {
         published = true;
         if (onboardingCompletedAt == null) {

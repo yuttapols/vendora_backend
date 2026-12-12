@@ -82,6 +82,28 @@ public class StaffService {
         return mapper.toDto(user);
     }
 
+    public StaffDto inviteOwner(long companyId, String email, String fullName) {
+        return invite(companyId, new InviteStaffRequest(email, fullName, UserRole.ADMIN_COMPANY.name()));
+    }
+
+    // Console help for an owner locked out of the shop: reset link to the first active admin.
+    public void sendOwnerPasswordReset(long companyId) {
+        User owner = users.findFirstByCompanyIdAndRoleAndStatusOrderById(
+                        companyId, UserRole.ADMIN_COMPANY, UserStatus.ACTIVE)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        String token = actionTokens.create(PrincipalType.STAFF, owner.getId(), ActionPurpose.RESET_PASSWORD);
+        outbox.enqueue(
+                companyId,
+                EmailTemplate.RESET_PASSWORD,
+                owner.getEmail(),
+                owner.getLocale(),
+                Map.of(
+                        "name", owner.getFullName(),
+                        "shopName", shops.basics(companyId).name(),
+                        "link", links.resetStaffPassword(token)));
+        audit.record(AuditAction.OWNER_RESET_SENT, companyId, "USER", owner.getId(), null);
+    }
+
     public void resendInvite(long companyId, long userId) {
         User user = find(companyId, userId);
         if (user.getStatus() != UserStatus.INVITED) {

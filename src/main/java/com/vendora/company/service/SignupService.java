@@ -33,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SignupService {
 
     private final CompanyRepository companies;
+    private final CompanyCreator creator;
     private final UserAccountService users;
     private final ActionTokenService actionTokens;
     private final PasswordPolicy policy;
@@ -44,6 +45,7 @@ public class SignupService {
 
     public SignupService(
             CompanyRepository companies,
+            CompanyCreator creator,
             UserAccountService users,
             ActionTokenService actionTokens,
             PasswordPolicy policy,
@@ -53,6 +55,7 @@ public class SignupService {
             AuditLogService audit,
             PlatformTransactionManager txManager) {
         this.companies = companies;
+        this.creator = creator;
         this.users = users;
         this.actionTokens = actionTokens;
         this.policy = policy;
@@ -78,10 +81,8 @@ public class SignupService {
         policy.validate(req.password(), req.email());
         String hash = passwordEncoder.encode(req.password());
         return tx.execute(status -> {
-            Company company = companies.saveAndFlush(
-                    Company.signUp(req.slug(), req.shopName(), ShopType.valueOf(req.shopType()), req.locale()));
-            companies.insertDefaultPaymentSettings(company.getId());
-            companies.insertDefaultBusinessHours(company.getId());
+            Company company =
+                    creator.create(req.slug(), req.shopName(), ShopType.valueOf(req.shopType()), req.locale());
             StaffAccount owner = users.createOwner(company.getId(), req.email(), hash, req.fullName(), req.locale());
             audit.recordAs(
                     new CurrentPrincipal(

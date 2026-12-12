@@ -1,6 +1,7 @@
 package com.vendora.company.mapper;
 
 import com.vendora.company.dto.BusinessHourDto;
+import com.vendora.company.dto.CompanyAdminDto;
 import com.vendora.company.dto.PaymentSettingsDto;
 import com.vendora.company.dto.ProfileDto;
 import com.vendora.company.dto.ThemeDto;
@@ -23,6 +24,8 @@ public interface CompanySettingsMapper {
     PaymentSettingsDto toPayment(CompanyPaymentSettings settings);
 
     BusinessHourDto toHour(BusinessHour hour);
+
+    CompanyAdminDto toAdmin(Company company);
 
     default String presetValue(ThemePreset preset) {
         return preset.dbValue();
