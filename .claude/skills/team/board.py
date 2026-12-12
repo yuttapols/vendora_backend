@@ -5,7 +5,7 @@ board.py task ID STATUS [RESULT] | newtask ID ITERATION TITLE OWNER
 board.py brief TASK DETAIL DONE_WHEN | addstep TASK ROLE TEXT | step TASK NUMBER STATUS
 board.py meet TOPIC ROLE [ROLE...] | endmeet
 board.py ask TEXT ASSUMPTION | answer NUMBER TEXT
-board.py help ROLE TEXT [HOW_TO_SOLVE [TASK]] | pass NUMBER | reply NUMBER TEXT   (lead, then pm, then you)
+board.py help ROLE TEXT [HOW_TO_SOLVE [TASK]] | pass NUMBER | chat NUMBER (must be answered in the Claude chat) | reply NUMBER TEXT   (lead, then pm, then you)
 board.py bug ROLE TEXT | assign NUMBER ROLE TEXT   (checker tells the lead, the lead orders the fix)
 board.py front   (reads commits of ../vendora_frontend, never writes there)
 board.py listen   (waits for an order typed on the board, prints it and ends) | order ID got|doing|done|ask [REPLY]"""
@@ -23,8 +23,8 @@ PREFIX = "window.BOARD="
 INBOX = FILE.with_name("inbox.jsonl")
 ALIVE = FILE.with_name("pm-alive")
 FRONT = pathlib.Path(__file__).resolve().parents[4] / "vendora_frontend"
-ROLES = {"pm", "analyst", "architect", "database-engineer", "programmer", "debugger",
-         "reviewer", "security", "tester", "devops", "frontend"}
+ROLES = {"pm", "analyst", "backend-lead", "senior-backend", "database-engineer", "debugger",
+         "security", "tester", "devops", "frontend-lead", "frontend"}
 STATES = {"idle", "working", "passed", "returned", "blocked", "locked"}
 STATUSES = {"wait", "doing", "done", "blocked"}
 ORDERS = {"got", "doing", "done", "ask"}
@@ -35,6 +35,8 @@ def git(*args):
 
 
 def front(b, now):
+    moves = (line.split(" ", 1) for line in git("log", "-g", "--date=iso-strict", "--format=%gd %gs").splitlines())
+    since = next((at[6:-1] for at, what in moves if what.startswith("checkout:")), now)
     current = re.search(r"VDR-\d+", git("branch", "--show-current"))
     current = current.group() if current else None
     commits = {}
@@ -46,13 +48,12 @@ def front(b, now):
             continue
         t["status"] = "doing" if task == current else "done" if task in commits else "wait"
         t["result"] = "commit " + commits[task] if task in commits else ""
-    old = b["roles"].get("frontend", {})
     busy = current in b["tasks"]
     b["roles"]["frontend"] = {
         "state": "working" if busy else "idle",
         "note": "branch ปัจจุบันใน git" if busy else "",
         "task": current if busy else None,
-        "since": old["since"] if old.get("task") == current and "since" in old else now,
+        "since": since,
     }
 
 
@@ -143,7 +144,7 @@ def main(cmd, *a):
         b["order"] = {"to": a[1], "text": a[2], "at": now}
     elif cmd == "help":
         role = b["roles"][a[0]]
-        level = {"architect": "pm", "pm": "you"}.get(a[0], "lead")
+        level = {"backend-lead": "pm", "pm": "you"}.get(a[0], "lead")
         b.setdefault("helps", []).append(
             {"who": a[0], "text": a[1], "how": a[2] if len(a) > 2 else "", "level": level,
              "task": a[3] if len(a) > 3 else role.get("task") or role.get("last"), "at": now})
@@ -153,6 +154,8 @@ def main(cmd, *a):
         ask = b["helps"][int(a[0]) - 1]
         ask["level"] = {"lead": "pm", "pm": "you"}.get(ask["level"], "you")
         print("now waits for", ask["level"])
+    elif cmd == "chat":
+        b["helps"][int(a[0]) - 1]["chat"] = True
     elif cmd == "reply":
         ask = b["helps"][int(a[0]) - 1]
         ask["answer"] = a[1]
@@ -178,6 +181,7 @@ def main(cmd, *a):
     os.replace(tmp, FILE)
 
 
-if len(sys.argv) < 2:
-    sys.exit(__doc__)
-main(*sys.argv[1:])
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])

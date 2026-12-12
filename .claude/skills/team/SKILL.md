@@ -11,12 +11,12 @@ Session หลักคือ Project Manager (PM) เพราะ agent ย่�
 
 | เส้นทาง | ใช้กับ | ลำดับ |
 |---|---|---|
-| A งานใหม่ | ฟีเจอร์ | analyst → G0 → architect → database-engineer → G1 → programmer → reviewer ∥ security → แก้ ≤ 3 รอบ → tester → commit |
-| B แก้ bug | พฤติกรรมผิด | debugger → programmer → reviewer ∥ security → tester → commit |
-| C แก้เล็กน้อย | ข้อความ, config | programmer → tester → commit |
+| A งานใหม่ | ฟีเจอร์ | analyst → G0 → backend-lead ออกแบบ → database-engineer → G1 → senior-backend → backend-lead ตรวจ ∥ security → แก้ ≤ 3 รอบ → tester → commit |
+| B แก้ bug | พฤติกรรมผิด | debugger → senior-backend → backend-lead ตรวจ ∥ security → tester → commit |
+| C แก้เล็กน้อย | ข้อความ, config | senior-backend → backend-lead ตรวจ → tester → commit |
 | S เฉพาะขั้น | "ตรวจ security ให้หน่อย" | ขั้นที่ระบุ ปัญหาที่พบเป็นงานใหม่ให้ผู้ใช้ตัดสิน |
 
-มีแค่ 2 ที่: local และ production ไม่มี UAT หรือ SIT การตรวจรับงานทำบน local โดย tester ส่วน devops ขึ้น production เมื่อผู้ใช้สั่งเท่านั้น (G6)
+มีแค่ 2 ที่: local และ production ไม่มี UAT หรือ SIT tester ตรวจรับงานบน local และผู้ใช้เป็นคนตรวจรับขั้นสุดท้าย ส่วน devops ขึ้น production เมื่อผู้ใช้สั่งเท่านั้น (G6)
 
 ไม่มี UX/UI เพราะ frontend เป็นงานของอีกคน
 
@@ -27,7 +27,7 @@ Session หลักคือ Project Manager (PM) เพราะ agent ย่�
 | งานแตะเรื่อง | เรียก |
 |---|---|
 | ตาราง migration index หรือ query ช้า | database-engineer |
-| API contract, module, error code ใหม่ | architect |
+| API contract, module, error code ใหม่ | backend-lead |
 | เกณฑ์รับงานไม่ชัด | analyst |
 | พฤติกรรมผิดที่ยังไม่รู้สาเหตุ | debugger |
 | login สิทธิ์ ไฟล์อัปโหลด ข้อมูลลูกค้า | security |
@@ -39,7 +39,7 @@ Session หลักคือ Project Manager (PM) เพราะ agent ย่�
 |---|---|---|
 | G0 | ผู้ใช้ | อนุมัติ spec |
 | G1 | ผู้ใช้ | อนุมัติ design |
-| G2 | reviewer | important = 0 |
+| G2 | backend-lead | ตรวจ diff สุดท้ายก่อน commit: important = 0 |
 | G3 | tester | CI เต็มชุดผ่าน |
 | G4 | security | high และ critical = 0 |
 | G5 | tester | ผ่านเกณฑ์รับงานทุกข้อบน local |
@@ -50,7 +50,7 @@ Session หลักคือ Project Manager (PM) เพราะ agent ย่�
 1. อ่านกระดานงานและ `.team/` แล้วเลือกเส้นทาง
 2. แตกงาน: ผู้รับผิดชอบ เกณฑ์เสร็จ งานที่ต้องรอ
 3. เปิด agent ใหม่ทุกงาน ส่งที่อยู่ไฟล์ ไม่ส่งเนื้อหา ใช้ตัวเดิมได้เฉพาะรอบแก้ในงานเดียวกัน
-4. Reviewer, security หรือ tester เจอปัญหา ให้แจ้ง Lead: PM สั่ง `bug ROLE "ปัญหา"` แล้วเปิด architect เขียน `fix-plan.md` จากนั้นสั่ง `assign N ROLE "สิ่งที่ต้องแก้"` และเปิด agent คนนั้นแก้ ผู้แก้โต้แย้งได้เป็นเอกสารพร้อมหลักฐาน แก้แล้วคนที่เจอต้องตรวจซ้ำ เกิน 3 รอบให้พักงานแล้วยกมือ
+4. PM เขียน `git diff` ลง `.team/<งาน>/diff.patch` ให้ backend-lead ตรวจ ใช้ agent ใหม่ ไม่ใช่ตัวที่ออกแบบ ถ้า backend-lead, security หรือ tester เจอปัญหา ให้แจ้ง Lead: PM สั่ง `bug ROLE "ปัญหา"` แล้วเปิด backend-lead เขียน `fix-plan.md` จากนั้นสั่ง `assign N ROLE "สิ่งที่ต้องแก้"` และเปิด agent คนนั้นแก้ ผู้แก้โต้แย้งได้เป็นเอกสารพร้อมหลักฐาน แก้แล้วคนที่เจอต้องตรวจซ้ำ เกิน 3 รอบให้พักงานแล้วยกมือ
 5. Tester อยู่ท้ายสุดเสมอ เพื่อทดสอบโค้ดชุดที่จะ commit จริง
 6. commit เอง: `type(scope): VDR-{nnn} subject` ไม่ต้องถาม
 7. อัปเดตกระดานทุกครั้งที่ agent เริ่ม จบ หรือถูกส่งกลับ
@@ -63,10 +63,12 @@ Session หลักคือ Project Manager (PM) เพราะ agent ย่�
 
 PM เขียนคนเดียวด้วย `python3 .claude/skills/team/board.py` (รันเปล่า ๆ เพื่อดูคำสั่ง)
 
-- `meet "หัวข้อ" pm programmer reviewer` ตอน PM แตกงาน ไกล่เกลี่ย finding หรือสรุปก่อนขอ G0, G1, G6 แล้วสั่ง `endmeet` เมื่อตัดสินเสร็จ ตัวละครจะเดินเข้าห้องประชุม แต่การตัดสินจริงยังอยู่ในเอกสารของงาน
-- `role reviewer working "ตรวจ diff" VDR-201` ใส่เลขงานทุกครั้งที่มอบ เพื่อให้เห็นว่าใครถืองานอะไรและถือมานานเท่าไร หนึ่งคนถือหนึ่งงาน
+- `meet "หัวข้อ" pm backend-lead senior-backend` ตอน PM แตกงาน ไกล่เกลี่ย finding หรือสรุปก่อนขอ G0, G1, G6 แล้วสั่ง `endmeet` เมื่อตัดสินเสร็จ ตัวละครจะเดินเข้าห้องประชุม แต่การตัดสินจริงยังอยู่ในเอกสารของงาน
+- `role backend-lead working "ตรวจ diff" VDR-201` ใส่เลขงานทุกครั้งที่มอบ เพื่อให้เห็นว่าใครถืองานอะไรและถือมานานเท่าไร หนึ่งคนถือหนึ่งงาน
 - ตอนแตกงานใส่ `brief`, `addstep` ทุกขั้น และใส่เลขงานท้าย `log` ผู้ใช้กดตัวละครหรือแถวงานเพื่อดูข้อมูลนี้
-- งาน frontend เป็นของอีกคน ทีมนี้ไม่มอบและไม่แก้ สั่ง `front` เพื่อดึงสถานะจาก commit ใน `../vendora_frontend` (อ่านอย่างเดียว)
+- กระดานแบ่งตาม repo ฝั่ง frontend มี Frontend Leader (`frontend-lead`) และ Senior Frontend (`frontend`) เป็นงานของ session หน้าบ้าน ห้ามขึ้นสถานะว่ากำลังทำถ้าไม่มีใครทำจริง
+- เรื่องที่ต้องยืนยันในแชต สั่ง `chat N` ต่อจาก `help` การ์ดจะบอกให้ไปตอบในแชตแทนปุ่มตอบ
+- งาน frontend เป็นของอีกคน ทีมนี้ไม่มอบและไม่แก้ `serve.py` ดึงสถานะจาก git ใน `../vendora_frontend` ให้เอง (อ่านอย่างเดียว) ถ้าเปิดไฟล์ตรง ๆ ให้สั่ง `front`
 - สถานะตำแหน่ง: idle, working, passed, returned, blocked, locked สั่ง `passed` แล้วกระดานจะปลดงานออกจากมือและขึ้นว่า "ว่าง" คนนั้นเดินไปมุมพัก
 - สถานะงาน: wait, doing, done, blocked
 
@@ -83,16 +85,16 @@ PM เขียนคนเดียวด้วย `python3 .claude/skills/team
 ## ตามงานและเร่งงาน
 
 - PM ดูตาราง "ใครถืองานอะไรอยู่" แล้วตามกับผู้ถืองานคนนั้นโดยตรง ถ้า agent ยังทำงานอยู่ให้ส่งด้วย SendMessage
-- เมื่อเร่ง ให้สั่ง `urge programmer "ขอ build.md ก่อน"` คู่กับข้อความถึง agent
+- เมื่อเร่ง ให้สั่ง `urge senior-backend "ขอ build.md ก่อน"` คู่กับข้อความถึง agent
 - ผู้ถืองานต้องทำตามที่ PM เร่งก่อนงานอื่น แล้วตอบว่าเหลืออะไรและติดอะไร
 - การเร่งเปลี่ยนลำดับงานได้ แต่ข้ามด่าน ข้าม test หรือยกเว้นข้อห้ามไม่ได้
 
 ## ขอความช่วยเหลือ
 
-ลำดับคือ ผู้ถืองาน → Lead (architect) → PM → ผู้ใช้ ห้ามเดาและห้ามเงียบ
+ลำดับคือ ผู้ถืองาน → Leader (backend-lead) → PM → ผู้ใช้ ห้ามเดาและห้ามเงียบ
 
 1. ผู้ถืองานที่ติดให้หยุดแล้วตอบ PM ด้วยบรรทัด `BLOCKED: คำถามข้อเดียว` พร้อมสิ่งที่ลองแล้วและทางเลือก PM สั่ง `help ROLE "ต้องการอะไร" "วิธีจัดการทีละบรรทัด" [งาน]` ทันที รวมถึงตอนที่ระบบสิทธิ์ไม่ให้ทำ
-2. PM เปิด architect ให้ตอบจาก design และ docs ตอบได้ให้สั่ง `reply N "คำตอบ"` แล้วส่งคำตอบให้ผู้ถืองานคนเดิมทำต่อ
+2. PM เปิด backend-lead ให้ตอบจาก design และ docs ตอบได้ให้สั่ง `reply N "คำตอบ"` แล้วส่งคำตอบให้ผู้ถืองานคนเดิมทำต่อ
 3. Lead ตอบไม่ได้ให้สั่ง `pass N` PM หาคำตอบจาก spec และคำสั่งเดิมของผู้ใช้
 4. PM ตอบไม่ได้ หรือเรื่องนั้นต้องให้ผู้ใช้อนุญาต ให้สั่ง `pass N` อีกครั้งเพื่อยกมือ แล้วถามผู้ใช้ในแชตทันที ระหว่างรอให้ทำงานอื่นที่ไม่ขึ้นกับคำตอบ
 
@@ -105,7 +107,7 @@ PM เขียนคนเดียวด้วย `python3 .claude/skills/team
 ```yaml
 ---
 task: VDR-000
-agent: reviewer
+agent: backend-lead
 round: 1
 verdict: pass | return | blocked
 counts: {important: 0, minor: 2}
