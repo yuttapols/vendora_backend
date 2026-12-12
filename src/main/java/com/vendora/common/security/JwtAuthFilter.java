@@ -1,0 +1,76 @@
+package com.vendora.common.security;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+// Bad token stays anonymous: public routes still work, protected routes get 401 from the entry point.
+public class JwtAuthFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthFilter.class);
+    static final String TOKEN_ERROR_ATTR = JwtAuthFilter.class.getName() + ".error";
+    public static final String MDC_USER_ID = "userId";
+    public static final String MDC_COMPANY_ID = "companyId";
+    private static final String BEARER = "Bearer ";
+
+    private final JwtService jwtService;
+    private final TokenVersionCache tokenVersions;
+
+    public JwtAuthFilter(JwtService jwtService, TokenVersionCache tokenVersions) {
+        this.jwtService = jwtService;
+        this.tokenVersions = tokenVersions;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header == null || !header.startsWith(BEARER)) {
+            chain.doFilter(request, response);
+            return;
+        }
+        try {
+            CurrentPrincipal principal =
+                    authenticate(header.substring(BEARER.length()).trim());
+            SecurityContextHolder.getContext()
+                    .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                            principal, null, List.of(new SimpleGrantedAuthority(principal.authority()))));
+            MDC.put(MDC_USER_ID, principal.logId());
+            if (principal.companyId() != null) {
+                MDC.put(MDC_COMPANY_ID, String.valueOf(principal.companyId()));
+            }
+        } catch (AuthenticationException e) {
+            SecurityContextHolder.clearContext();
+            request.setAttribute(TOKEN_ERROR_ATTR, e);
+            log.info(
+                    "Rejected bearer token on {} {}: {}", request.getMethod(), request.getRequestURI(), e.getMessage());
+        }
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            MDC.remove(MDC_USER_ID);
+            MDC.remove(MDC_COMPANY_ID);
+        }
+    }
+
+    private CurrentPrincipal authenticate(String token) {
+        CurrentPrincipal principal = jwtService.verify(token);
+        if (tokenVersions.current(principal.type(), principal.id()) != principal.tokenVersion()) {
+            throw new BadCredentialsException("Token version revoked");
+        }
+        return principal;
+    }
+}

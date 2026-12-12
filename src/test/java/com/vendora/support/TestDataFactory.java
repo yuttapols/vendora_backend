@@ -18,4 +18,34 @@ public final class TestDataFactory {
                 .query(Long.class)
                 .single();
     }
+
+    public static long staff(JdbcClient jdbc, long companyId, String email, String role) {
+        return jdbc.sql("""
+                        INSERT INTO users (company_id, email, password_hash, full_name, role, status, email_verified_at)
+                        VALUES (:cid, :email, '{noop}x', 'Staff', :role, 'ACTIVE', now()) RETURNING id
+                        """)
+                .param("cid", companyId)
+                .param("email", email)
+                .param("role", role)
+                .query(Long.class)
+                .single();
+    }
+
+    public static long superAdmin(JdbcClient jdbc, String email) {
+        return jdbc.sql("""
+                        INSERT INTO users (email, password_hash, full_name, role, status, email_verified_at)
+                        VALUES (:email, '{noop}x', 'Root', 'SUPER_ADMIN', 'ACTIVE', now()) RETURNING id
+                        """).param("email", email).query(Long.class).single();
+    }
+
+    public static long customer(JdbcClient jdbc, long companyId, String phone) {
+        return jdbc.sql("""
+                        INSERT INTO customers (company_id, phone, password_hash, display_name)
+                        VALUES (:cid, :phone, '{noop}x', 'Member') RETURNING id
+                        """)
+                .param("cid", companyId)
+                .param("phone", phone)
+                .query(Long.class)
+                .single();
+    }
 }

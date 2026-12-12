@@ -1,0 +1,240 @@
+package com.vendora.company.entity;
+
+import com.vendora.common.persistence.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+@Entity
+@Table(name = "companies")
+public class Company extends BaseEntity {
+
+    @Column(nullable = false, columnDefinition = "citext")
+    private String slug;
+
+    @Column(name = "slug_changed_at")
+    private Instant slugChangedAt;
+
+    @Column(nullable = false, length = 120)
+    private String name;
+
+    @Column(name = "name_en", length = 120)
+    private String nameEn;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "shop_type", nullable = false, length = 20, updatable = false)
+    private ShopType shopType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private CompanyStatus status = CompanyStatus.PENDING_VERIFICATION;
+
+    @Column(name = "suspended_reason", length = 300)
+    private String suspendedReason;
+
+    @Column(nullable = false, length = 30)
+    private String plan = "FREE";
+
+    @Column(name = "trial_ends_at")
+    private Instant trialEndsAt;
+
+    @Column(name = "is_published", nullable = false)
+    private boolean published;
+
+    @Column(name = "is_temporarily_closed", nullable = false)
+    private boolean temporarilyClosed;
+
+    @Column(name = "onboarding_completed_at")
+    private Instant onboardingCompletedAt;
+
+    @Column(name = "logo_path")
+    private String logoPath;
+
+    @Column(length = 20)
+    private String phone;
+
+    @Column(length = 500)
+    private String address;
+
+    @Column(name = "tax_id", length = 13)
+    private String taxId;
+
+    @Column(nullable = false, length = 40)
+    private String timezone = "Asia/Bangkok";
+
+    @Column(name = "default_locale", nullable = false, length = 5)
+    private String defaultLocale = "th";
+
+    @Convert(converter = ThemePreset.JpaConverter.class)
+    @Column(name = "theme_preset", nullable = false, length = 20)
+    private ThemePreset themePreset = ThemePreset.VENDORA;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "theme_primary_hex", length = 7)
+    private String themePrimaryHex;
+
+    @Column(name = "queue_prefix", nullable = false, length = 3)
+    private String queuePrefix = "A";
+
+    @Column(name = "table_order_requires_open_bill", nullable = false)
+    private boolean tableOrderRequiresOpenBill;
+
+    @Column(name = "notify_new_order_email", nullable = false)
+    private boolean notifyNewOrderEmail;
+
+    @Column(name = "employee_can_adjust_stock", nullable = false)
+    private boolean employeeCanAdjustStock;
+
+    @Column(name = "employee_can_view_reports", nullable = false)
+    private boolean employeeCanViewReports;
+
+    @Column(name = "receipt_paper_width", nullable = false)
+    private short receiptPaperWidth = 80;
+
+    @Column(name = "receipt_footer", length = 300)
+    private String receiptFooter;
+
+    @Column(name = "kitchen_ticket_show_price", nullable = false)
+    private boolean kitchenTicketShowPrice;
+
+    @Column(name = "points_enabled", nullable = false)
+    private boolean pointsEnabled;
+
+    @Column(name = "points_earn_satang_per_point", nullable = false)
+    private int pointsEarnSatangPerPoint = 2500;
+
+    @Column(name = "points_redeem_satang_per_point", nullable = false)
+    private int pointsRedeemSatangPerPoint = 100;
+
+    protected Company() {}
+
+    public String getSlug() {
+        return slug;
+    }
+
+    public Instant getSlugChangedAt() {
+        return slugChangedAt;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getNameEn() {
+        return nameEn;
+    }
+
+    public ShopType getShopType() {
+        return shopType;
+    }
+
+    public CompanyStatus getStatus() {
+        return status;
+    }
+
+    public String getSuspendedReason() {
+        return suspendedReason;
+    }
+
+    public String getPlan() {
+        return plan;
+    }
+
+    public Instant getTrialEndsAt() {
+        return trialEndsAt;
+    }
+
+    public boolean isPublished() {
+        return published;
+    }
+
+    public boolean isTemporarilyClosed() {
+        return temporarilyClosed;
+    }
+
+    public Instant getOnboardingCompletedAt() {
+        return onboardingCompletedAt;
+    }
+
+    public String getLogoPath() {
+        return logoPath;
+    }
+
+    public String getPhone() {
+        return phone;
+    }
+
+    public String getAddress() {
+        return address;
+    }
+
+    public String getTaxId() {
+        return taxId;
+    }
+
+    public String getTimezone() {
+        return timezone;
+    }
+
+    public String getDefaultLocale() {
+        return defaultLocale;
+    }
+
+    public ThemePreset getThemePreset() {
+        return themePreset;
+    }
+
+    public String getThemePrimaryHex() {
+        return themePrimaryHex;
+    }
+
+    public String getQueuePrefix() {
+        return queuePrefix;
+    }
+
+    public boolean isTableOrderRequiresOpenBill() {
+        return tableOrderRequiresOpenBill;
+    }
+
+    public boolean isNotifyNewOrderEmail() {
+        return notifyNewOrderEmail;
+    }
+
+    public boolean isEmployeeCanAdjustStock() {
+        return employeeCanAdjustStock;
+    }
+
+    public boolean isEmployeeCanViewReports() {
+        return employeeCanViewReports;
+    }
+
+    public short getReceiptPaperWidth() {
+        return receiptPaperWidth;
+    }
+
+    public String getReceiptFooter() {
+        return receiptFooter;
+    }
+
+    public boolean isKitchenTicketShowPrice() {
+        return kitchenTicketShowPrice;
+    }
+
+    public boolean isPointsEnabled() {
+        return pointsEnabled;
+    }
+
+    public int getPointsEarnSatangPerPoint() {
+        return pointsEarnSatangPerPoint;
+    }
+
+    public int getPointsRedeemSatangPerPoint() {
+        return pointsRedeemSatangPerPoint;
+    }
+}

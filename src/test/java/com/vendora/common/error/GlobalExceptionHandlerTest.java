@@ -88,9 +88,9 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void unknownRoute_returnsSystem404() {
+    void unknownPublicRoute_returnsSystem404() {
         http.get()
-                .uri("/api/v1/nope")
+                .uri("/api/v1/public/nope")
                 .exchange()
                 .expectStatus()
                 .isNotFound()

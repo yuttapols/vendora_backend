@@ -1,0 +1,89 @@
+package com.vendora.staff.entity;
+
+import com.vendora.common.persistence.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import java.time.Instant;
+
+// Not @TenantId: SUPER_ADMIN has no company, so queries pass companyId explicitly.
+@Entity
+@Table(name = "users")
+public class User extends BaseEntity {
+
+    @Column(name = "company_id", updatable = false)
+    private Long companyId;
+
+    @Column(nullable = false, columnDefinition = "citext")
+    private String email;
+
+    @Column(name = "password_hash", length = 100)
+    private String passwordHash;
+
+    @Column(name = "full_name", nullable = false, length = 120)
+    private String fullName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserRole role;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private UserStatus status = UserStatus.INVITED;
+
+    @Column(nullable = false, length = 5)
+    private String locale = "th";
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
+
+    protected User() {}
+
+    public Long getCompanyId() {
+        return companyId;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    public String getFullName() {
+        return fullName;
+    }
+
+    public UserRole getRole() {
+        return role;
+    }
+
+    public UserStatus getStatus() {
+        return status;
+    }
+
+    public String getLocale() {
+        return locale;
+    }
+
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public Instant getLastLoginAt() {
+        return lastLoginAt;
+    }
+}
