@@ -46,7 +46,6 @@ class OutboxRepository {
                 .optional();
     }
 
-    // The payload holds one-time links, so it is cleared once the mail is out.
     // Returns rows changed: 0 when the message is missing or not DEAD.
     int retryDead(long id, Instant now) {
         return jdbc.sql("""
@@ -55,7 +54,7 @@ class OutboxRepository {
                         WHERE id = :id AND status = 'DEAD'
                         """)
                 .param("id", id)
-                .param("now", now.atOffset(java.time.ZoneOffset.UTC))
+                .param("now", now.atOffset(ZoneOffset.UTC))
                 .update();
     }
 
@@ -67,6 +66,7 @@ class OutboxRepository {
                 > 0;
     }
 
+    // The payload holds one-time links, so it is cleared once the mail is out.
     void markSent(long id, Instant now) {
         jdbc.sql("""
                         UPDATE notification_outbox

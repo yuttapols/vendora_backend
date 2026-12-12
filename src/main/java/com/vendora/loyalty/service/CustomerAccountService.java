@@ -36,8 +36,7 @@ public class CustomerAccountService {
             String displayName,
             String locale,
             Optional<UUID> guestId) {
-        if ((phone != null && customers.existsByPhone(phone))
-                || (email != null && customers.existsByEmailIgnoreCase(email))) {
+        if ((phone != null && customers.existsByPhone(phone)) || (email != null && customers.existsByEmail(email))) {
             throw new BusinessException(ErrorCode.CUSTOMER_ALREADY_EXISTS);
         }
         return mapper.toAccount(
@@ -48,13 +47,13 @@ public class CustomerAccountService {
     @Transactional(readOnly = true)
     public Optional<CustomerAccount> findByIdentifier(String identifier) {
         String value = identifier.strip().toLowerCase(Locale.ROOT);
-        return (value.contains("@") ? customers.findByEmailIgnoreCase(value) : customers.findByPhone(value))
+        return (value.contains("@") ? customers.findByEmail(value) : customers.findByPhone(value))
                 .map(mapper::toAccount);
     }
 
     @Transactional(readOnly = true)
     public Optional<CustomerAccount> findByEmail(String email) {
-        return customers.findByEmailIgnoreCase(email.strip()).map(mapper::toAccount);
+        return customers.findByEmail(email.strip()).map(mapper::toAccount);
     }
 
     @Transactional(readOnly = true)

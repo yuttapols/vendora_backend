@@ -65,7 +65,7 @@ public class SuperAdminService {
     }
 
     public StaffDto invite(CreateSuperAdminRequest req) {
-        if (users.existsByEmailIgnoreCase(req.email())) {
+        if (users.existsByEmail(req.email())) {
             throw new BusinessException(ErrorCode.EMAIL_TAKEN);
         }
         String locale =

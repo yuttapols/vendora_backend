@@ -41,7 +41,7 @@ class LogoUploadTest extends AbstractIntegrationTest {
                 data(upload(owner, TestImages.png(500)).expectStatus().isOk());
 
         assertThat(images.uploads)
-                .containsExactly(new UploadSpec("vendora_logo", "vendora/dev/public/" + shop + "/logo", "upload"));
+                .containsExactly(new UploadSpec("vendora_logo", "vendora/dev/public/" + shop + "/logo", "upload", 512));
         Map<String, Object> row = jdbc.sql("SELECT * FROM images").query().singleRow();
         assertThat(row)
                 .containsEntry("company_id", shop)
@@ -147,6 +147,30 @@ class LogoUploadTest extends AbstractIntegrationTest {
                 .expectBody()
                 .jsonPath("$.data.fieldErrors[0].field")
                 .isEqualTo("file");
+    }
+
+    @Test
+    void uploads_areLimitedPerShop() {
+        for (int i = 0; i < 20; i++) {
+            upload(owner, TestImages.png(60)).expectStatus().isOk();
+        }
+        upload(owner, TestImages.png(60)).expectStatus().isEqualTo(429);
+        assertThat(images.uploads).hasSize(20);
+    }
+
+    @Test
+    void brokenMultipartBody_isMalformedRequest() {
+        http.post()
+                .uri("/api/v1/admin/settings/logo")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + auth.staffToken(owner))
+                .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=abc")
+                .body("--abc\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\r\ncut off")
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.errorCode")
+                .isEqualTo("ER-000-002");
     }
 
     @Test

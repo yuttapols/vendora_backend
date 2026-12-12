@@ -13,17 +13,20 @@ public class SessionRevoker {
 
     private final JdbcClient jdbc;
     private final TokenVersionCache tokenVersions;
+    private final SessionLock lock;
     private final Clock clock;
 
-    public SessionRevoker(JdbcClient jdbc, TokenVersionCache tokenVersions, Clock clock) {
+    public SessionRevoker(JdbcClient jdbc, TokenVersionCache tokenVersions, SessionLock lock, Clock clock) {
         this.jdbc = jdbc;
         this.tokenVersions = tokenVersions;
+        this.lock = lock;
         this.clock = clock;
     }
 
     // Returns the new token version.
     @Transactional(propagation = Propagation.MANDATORY)
     public int revokeAll(PrincipalType type, long principalId) {
+        lock.acquire(type, principalId);
         jdbc.sql("""
                         UPDATE refresh_tokens SET revoked_at = :now
                         WHERE principal_type = :type AND principal_id = :id AND revoked_at IS NULL

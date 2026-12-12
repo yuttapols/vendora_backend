@@ -10,7 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-// Deletes files nothing points at. The row is written first, so a crash never loses track of a file.
+// Deletes files nothing points at.
 @Component
 public class OrphanImageCleaner {
 
@@ -29,8 +29,24 @@ public class OrphanImageCleaner {
         this.clock = clock;
     }
 
+    // Written in the same transaction that drops the image, so a crash never loses track of the file.
     Orphan register(long companyId, String publicId, String type) {
         return orphans.insert(companyId, publicId, type, clock.instant().plus(LEASE));
+    }
+
+    // For a file that was never saved. Never throws: the caller is already reporting another error.
+    void discard(long companyId, String publicId, String type) {
+        try {
+            storage.destroy(publicId, type);
+        } catch (ImageStorageException e) {
+            log.warn("Image {} not deleted, will retry: {}", publicId, e.getMessage());
+            try {
+                register(companyId, publicId, type);
+            } catch (RuntimeException dbError) {
+                log.error(
+                        "Image {} ({}) must be deleted by hand, could not save it for retry", publicId, type, dbError);
+            }
+        }
     }
 
     void destroy(Orphan orphan) {

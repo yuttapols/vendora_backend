@@ -40,6 +40,17 @@ class StaffLoginTest extends AbstractIntegrationTest {
         TestDataFactory.password(jdbc, owner, passwordHash);
     }
 
+    // upper('ı') is 'I': a look-alike address must not match, or both accounts stop working.
+    @Test
+    void lookAlikeEmail_doesNotBlockTheRealAccount() {
+        long real = TestDataFactory.staff(jdbc, shop, "sis@a.test", "EMPLOYEE");
+        TestDataFactory.password(jdbc, real, passwordHash);
+        TestDataFactory.staff(jdbc, shop, "s\u0131s@a.test", "EMPLOYEE");
+        TestDataFactory.staff(jdbc, shop, "\u017Fis@a.test", "EMPLOYEE");
+        login("sis@a.test", PASSWORD).expectStatus().isOk();
+        login("SIS@A.test", PASSWORD).expectStatus().isOk();
+    }
+
     @Test
     void passwordHash_isBcryptCost12() {
         assertThat(passwordHash).startsWith("{bcrypt}$2a$12$");

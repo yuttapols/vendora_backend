@@ -11,7 +11,7 @@ public record CustomerRegisterRequest(
         @Pattern(regexp = "0[0-9]{8,9}", message = "{validation.pattern.phone}")
         String phone,
 
-        @Email(message = "{validation.email}") @Size(max = 254, message = "{validation.maxLength}")
+        @Email(regexp = Text.ASCII, message = "{validation.email}") @Size(max = 254, message = "{validation.maxLength}")
         String email,
 
         @NotBlank(message = "{validation.required}") @Size(max = 200, message = "{validation.maxLength}")

@@ -4,6 +4,8 @@ import com.vendora.common.audit.AuditAction;
 import com.vendora.common.audit.AuditLogService;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.ratelimit.RateLimitRule;
+import com.vendora.common.ratelimit.RateLimitService;
 import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.company.dto.LogoDto;
 import com.vendora.company.entity.Company;
@@ -22,11 +24,14 @@ public class CompanyLogoService {
     private final CompanyRepository companies;
     private final ImageService images;
     private final AuditLogService audit;
+    private final RateLimitService rateLimits;
 
-    public CompanyLogoService(CompanyRepository companies, ImageService images, AuditLogService audit) {
+    public CompanyLogoService(
+            CompanyRepository companies, ImageService images, AuditLogService audit, RateLimitService rateLimits) {
         this.companies = companies;
         this.images = images;
         this.audit = audit;
+        this.rateLimits = rateLimits;
     }
 
     public LogoDto logo(long companyId) {
@@ -35,6 +40,7 @@ public class CompanyLogoService {
     }
 
     public LogoDto change(long companyId, CurrentPrincipal actor, MultipartFile file) {
+        rateLimits.consume(RateLimitRule.LOGO_UPLOAD, String.valueOf(companyId));
         images.replaceLogo(companyId, actor, file, imageId -> {
             Long old = company(companyId).changeLogo(imageId);
             audit.record(

@@ -43,7 +43,7 @@ class ImageServiceTest extends AbstractIntegrationTest {
 
         assertThat(images.uploads)
                 .containsExactly(
-                        new UploadSpec("vendora_slip", "vendora/dev/private/" + a + "/slips", "authenticated"));
+                        new UploadSpec("vendora_slip", "vendora/dev/private/" + a + "/slips", "authenticated", 2000));
         assertThat(jdbc.sql("SELECT kind || ':' || type || ':' || created_by_type FROM images WHERE id = :id")
                         .param("id", ref.id())
                         .query(String.class)
@@ -78,7 +78,8 @@ class ImageServiceTest extends AbstractIntegrationTest {
     void product_usesProductPresetAndFolder() {
         service.replaceProductImage(a, customerA, jpeg(), newId -> null);
         assertThat(images.uploads)
-                .containsExactly(new UploadSpec("vendora_product", "vendora/dev/public/" + a + "/products", "upload"));
+                .containsExactly(
+                        new UploadSpec("vendora_product", "vendora/dev/public/" + a + "/products", "upload", 1600));
     }
 
     @Test
@@ -115,6 +116,21 @@ class ImageServiceTest extends AbstractIntegrationTest {
         assertThat(images.destroyed).hasSize(1);
         assertThat(jdbc.sql("SELECT count(*) FROM images").query(Long.class).single())
                 .isZero();
+    }
+
+    @Test
+    void attachFailure_andDestroyFailure_leavesAnOrphanToRetry() {
+        images.failDestroy = true;
+        assertThatThrownBy(() -> service.replaceLogo(a, customerA, jpeg(), id -> {
+                    throw new BusinessException(ErrorCode.NOT_FOUND);
+                }))
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.NOT_FOUND);
+        assertThat(jdbc.sql("SELECT count(*) FROM orphan_images WHERE company_id = :a")
+                        .param("a", a)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
     }
 
     @Test

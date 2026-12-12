@@ -15,7 +15,7 @@ class JwtSecretGuardTest {
     @Test
     void prodProfileWithDefaultSecret_failsStartup() {
         MockEnvironment env = env("prod", JwtSecretGuard.DEV_JWT_SECRET, STRONG);
-        assertThatThrownBy(() -> new JwtSecretGuard(env).run(null))
+        assertThatThrownBy(() -> new JwtSecretGuard(env).afterPropertiesSet())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("JWT_SECRET_CURRENT");
     }
@@ -23,33 +23,46 @@ class JwtSecretGuardTest {
     @Test
     void prodProfileWith16ByteSecret_failsStartup() {
         String short16 = Base64.getEncoder().encodeToString("only-16-bytes!!!".getBytes());
-        assertThatThrownBy(() -> new JwtSecretGuard(env("prod", short16, STRONG)).run(null))
+        assertThatThrownBy(() -> new JwtSecretGuard(env("prod", short16, STRONG)).afterPropertiesSet())
                 .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void prodProfileWithDefaultGuestSecret_failsStartup() {
-        assertThatThrownBy(() -> new JwtSecretGuard(env("prod", STRONG, JwtSecretGuard.DEV_GUEST_SECRET)).run(null))
+        assertThatThrownBy(() ->
+                        new JwtSecretGuard(env("prod", STRONG, JwtSecretGuard.DEV_GUEST_SECRET)).afterPropertiesSet())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("GUEST_COOKIE_SECRET");
     }
 
     @Test
     void sitProfileWithNonBase64Secret_failsStartup() {
-        assertThatThrownBy(() -> new JwtSecretGuard(env("sit", "%%%not-base64%%%", STRONG)).run(null))
+        assertThatThrownBy(() -> new JwtSecretGuard(env("sit", "%%%not-base64%%%", STRONG)).afterPropertiesSet())
                 .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void prodProfileWithStrongSecrets_starts() {
-        assertThatCode(() -> new JwtSecretGuard(env("prod", STRONG, STRONG)).run(null))
+        assertThatCode(() -> new JwtSecretGuard(env("prod", STRONG, STRONG)).afterPropertiesSet())
                 .doesNotThrowAnyException();
     }
 
     @Test
     void devProfileWithDefaultSecret_starts() {
         MockEnvironment env = env("dev", JwtSecretGuard.DEV_JWT_SECRET, JwtSecretGuard.DEV_GUEST_SECRET);
-        assertThatCode(() -> new JwtSecretGuard(env).run(null)).doesNotThrowAnyException();
+        assertThatCode(() -> new JwtSecretGuard(env).afterPropertiesSet()).doesNotThrowAnyException();
+    }
+
+    // The relaxed profile would otherwise switch the check off and run the demo seed in production.
+    @Test
+    void devTogetherWithProdOrSit_failsStartup() {
+        for (String real : new String[] {"prod", "sit"}) {
+            MockEnvironment env = env("dev", STRONG, STRONG);
+            env.addActiveProfile(real);
+            assertThatThrownBy(() -> new JwtSecretGuard(env).afterPropertiesSet())
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("profile");
+        }
     }
 
     private static MockEnvironment env(String profile, String jwtSecret, String guestSecret) {

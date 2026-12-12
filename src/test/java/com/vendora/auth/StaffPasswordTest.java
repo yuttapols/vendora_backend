@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.vendora.auth.service.RefreshTokenService;
 import com.vendora.common.notification.OutboxWorker;
-import com.vendora.common.security.PrincipalType;
 import com.vendora.support.AbstractIntegrationTest;
 import com.vendora.support.AuthHelper;
 import com.vendora.support.CapturingEmailSender;
@@ -80,7 +79,7 @@ class StaffPasswordTest extends AbstractIntegrationTest {
     @Test
     void BR_U4_changePassword_killsOtherSessionsButReturnsNewTokens() {
         String oldAccess = auth.staffToken(owner);
-        String otherDevice = refreshTokens.issue(PrincipalType.STAFF, owner, null, null, null);
+        String otherDevice = refreshTokens.issue(auth.staff(owner), null, null);
         var result = change(oldAccess, OLD, NEW)
                 .expectStatus()
                 .isOk()
@@ -130,7 +129,7 @@ class StaffPasswordTest extends AbstractIntegrationTest {
     @Test
     void reset_setsPasswordRevokesSessionsAndUnlocksAccount() {
         String oldAccess = auth.staffToken(owner);
-        String otherDevice = refreshTokens.issue(PrincipalType.STAFF, owner, null, null, null);
+        String otherDevice = refreshTokens.issue(auth.staff(owner), null, null);
         for (int i = 0; i < 5; i++) {
             login("wrong-pass1");
         }

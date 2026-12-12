@@ -19,18 +19,22 @@ public class AuthHelper {
         this.jdbc = jdbc;
     }
 
-    public String staffToken(long userId) {
+    public CurrentPrincipal staff(long userId) {
         Map<String, Object> row = jdbc.sql("SELECT role, company_id, token_version FROM users WHERE id = :id")
                 .param("id", userId)
                 .query()
                 .singleRow();
         Long companyId = row.get("company_id") == null ? null : ((Number) row.get("company_id")).longValue();
-        return jwtService.issueAccess(new CurrentPrincipal(
+        return new CurrentPrincipal(
                 PrincipalType.STAFF,
                 userId,
                 (String) row.get("role"),
                 companyId,
-                ((Number) row.get("token_version")).intValue()));
+                ((Number) row.get("token_version")).intValue());
+    }
+
+    public String staffToken(long userId) {
+        return jwtService.issueAccess(staff(userId));
     }
 
     public String superAdminToken(long userId) {

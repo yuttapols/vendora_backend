@@ -99,7 +99,7 @@ public class StaffAuthService {
 
     // Must run inside the caller's transaction.
     LoginResponse newSession(StaffAccount user, CurrentPrincipal principal, ClientInfo client) {
-        String refresh = refreshTokens.issue(PrincipalType.STAFF, user.id(), null, client.ip(), client.userAgent());
+        String refresh = refreshTokens.issue(principal, client.ip(), client.userAgent());
         return new LoginResponse(jwtService.issueAccess(principal), accessTtlSeconds, toDto(user), refresh);
     }
 

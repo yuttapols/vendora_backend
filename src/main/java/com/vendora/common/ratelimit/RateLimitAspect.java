@@ -1,6 +1,7 @@
 package com.vendora.common.ratelimit;
 
 import com.vendora.common.security.SecurityUtils;
+import com.vendora.common.tenant.SlugPolicy;
 import com.vendora.common.web.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
@@ -44,6 +45,7 @@ public class RateLimitAspect {
             case IP -> clientIp.resolve(request);
             case IP_SLUG -> clientIp.resolve(request) + ":" + slug(request);
             case EMAIL -> email(call, limited, request);
+            case SHOP -> String.valueOf(SecurityUtils.currentCompanyId());
             case USER -> SecurityUtils.current().logId();
         };
     }
@@ -61,6 +63,6 @@ public class RateLimitAspect {
     private static String slug(HttpServletRequest request) {
         Object variables = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
         Object slug = variables instanceof Map<?, ?> map ? map.get("slug") : null;
-        return slug == null ? "-" : slug.toString().toLowerCase(Locale.ROOT);
+        return slug == null ? "-" : SlugPolicy.normalize(slug.toString());
     }
 }

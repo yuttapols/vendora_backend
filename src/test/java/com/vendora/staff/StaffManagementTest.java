@@ -3,7 +3,6 @@ package com.vendora.staff;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.vendora.common.notification.OutboxWorker;
-import com.vendora.common.security.PrincipalType;
 import com.vendora.support.AbstractIntegrationTest;
 import com.vendora.support.AuthHelper;
 import com.vendora.support.CapturingEmailSender;
@@ -76,6 +75,46 @@ class StaffManagementTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void invites_areLimitedPerShop() {
+        for (int i = 0; i < 20; i++) {
+            invite("new" + i + "@a.test", "EMPLOYEE").expectStatus().isOk();
+        }
+        expectError(invite("one-more@a.test", "EMPLOYEE"), 429, "ER-000-007");
+    }
+
+    @Test
+    void invites_areLimitedPerRecipient() {
+        invite("new@a.test", "EMPLOYEE").expectStatus().isOk();
+        long id = jdbc.sql("SELECT id FROM users WHERE email = 'new@a.test'")
+                .query(Long.class)
+                .single();
+        for (int i = 0; i < 2; i++) {
+            call(HttpMethod.POST, owner, "/admin/staff/" + id + "/resend-invite", null)
+                    .expectStatus()
+                    .isOk();
+        }
+        expectError(call(HttpMethod.POST, owner, "/admin/staff/" + id + "/resend-invite", null), 429, "ER-000-007");
+    }
+
+    // Otherwise any shop could use up the quota of somebody else's invited staff.
+    @Test
+    void invitingAnEmailOfAnotherShop_doesNotBlockItsResend() {
+        invite("new@a.test", "EMPLOYEE").expectStatus().isOk();
+        long id = jdbc.sql("SELECT id FROM users WHERE email = 'new@a.test'")
+                .query(Long.class)
+                .single();
+        long shopB = TestDataFactory.company(jdbc, "shop-b", "RETAIL_QUEUE");
+        String ownerB = auth.staffToken(TestDataFactory.staff(jdbc, shopB, "owner@b.test", "ADMIN_COMPANY"));
+        Map<String, Object> body = Map.of("email", "new@a.test", "fullName", "X", "role", "EMPLOYEE");
+        for (int i = 0; i < 4; i++) {
+            expectError(call(HttpMethod.POST, ownerB, "/admin/staff/invite", body), 409, "ER-001-010");
+        }
+        call(HttpMethod.POST, owner, "/admin/staff/" + id + "/resend-invite", null)
+                .expectStatus()
+                .isOk();
+    }
+
+    @Test
     void invite_superAdminRoleOrBadEmail_validation() {
         expectError(invite("x@a.test", "SUPER_ADMIN"), 400, "ER-000-001");
         expectError(invite("not-an-email", "EMPLOYEE"), 400, "ER-000-001");
@@ -122,7 +161,7 @@ class StaffManagementTest extends AbstractIntegrationTest {
     void BR_U4_disableUser_oldTokenRejectedImmediately() {
         long empId = TestDataFactory.staff(jdbc, shop, "emp@a.test", "EMPLOYEE");
         String emp = auth.staffToken(empId);
-        String refresh = refreshTokens.issue(PrincipalType.STAFF, empId, null, null, null);
+        String refresh = refreshTokens.issue(auth.staff(empId), null, null);
         call(HttpMethod.GET, emp, "/auth/me", null).expectStatus().isOk();
         patch(owner, empId, Map.of("status", "DISABLED")).expectStatus().isOk();
         call(HttpMethod.GET, emp, "/auth/me", null).expectStatus().isUnauthorized();

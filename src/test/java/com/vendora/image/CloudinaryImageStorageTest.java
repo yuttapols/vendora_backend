@@ -2,18 +2,28 @@ package com.vendora.image;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.cloudinary.Cloudinary;
+import com.cloudinary.Transformation;
+import com.cloudinary.Uploader;
 import com.vendora.image.storage.CloudinaryImageStorage;
 import com.vendora.image.storage.ImageStorageException;
 import com.vendora.image.storage.UploadResult;
 import com.vendora.image.storage.UploadSpec;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.Clock;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class CloudinaryImageStorageTest {
 
     private static final UploadSpec SLIP =
-            new UploadSpec("vendora_slip", "vendora/dev/private/9/slips", "authenticated");
+            new UploadSpec("vendora_slip", "vendora/dev/private/9/slips", "authenticated", 2000);
 
     @Test
     void uploadOptions_carryFixedPresetFolderAndType() {
@@ -23,6 +33,38 @@ class CloudinaryImageStorageTest {
                 .containsEntry("type", "authenticated")
                 .containsEntry("resource_type", "image")
                 .doesNotContainKeys("public_id", "folder", "overwrite");
+    }
+
+    // The console presets keep EXIF (GPS); the signed call has to strip it.
+    @Test
+    void uploadOptions_stripMetadata() {
+        assertThat(((Transformation<?>)
+                                CloudinaryImageStorage.uploadOptions(SLIP).get("transformation"))
+                        .generate())
+                .isEqualTo("c_limit,fl_force_strip,h_2000,w_2000");
+    }
+
+    // Every cloudinary.uploader() call builds an HTTP client that is never closed.
+    @Test
+    void reusesOneUploader() {
+        AtomicInteger created = new AtomicInteger();
+        Cloudinary cloudinary = new Cloudinary("cloudinary://key:secret@demo") {
+            @Override
+            public Uploader uploader() {
+                created.incrementAndGet();
+                Uploader uploader = mock(Uploader.class);
+                try {
+                    when(uploader.destroy(any(), any())).thenReturn(Map.of("result", "ok"));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                return uploader;
+            }
+        };
+        CloudinaryImageStorage storage = new CloudinaryImageStorage(cloudinary, Clock.systemUTC());
+        storage.destroy("a", "upload");
+        storage.destroy("b", "upload");
+        assertThat(created).hasValue(1);
     }
 
     @Test

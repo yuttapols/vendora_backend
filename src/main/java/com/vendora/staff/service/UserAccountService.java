@@ -31,7 +31,7 @@ public class UserAccountService {
 
     @Transactional(readOnly = true)
     public Optional<StaffAccount> findByEmail(String email) {
-        return users.findByEmailIgnoreCase(email.toLowerCase(Locale.ROOT)).map(mapper::toAccount);
+        return users.findByEmail(email.toLowerCase(Locale.ROOT)).map(mapper::toAccount);
     }
 
     @Transactional(readOnly = true)

@@ -12,11 +12,14 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
 
     Optional<Customer> findByPhone(String phone);
 
-    Optional<Customer> findByEmailIgnoreCase(String email);
+    // Compared as citext so the unique index is used. IgnoreCase would scan and match look-alike letters.
+    @Query("select c from Customer c where c.email = function('citext', :email)")
+    Optional<Customer> findByEmail(String email);
 
     boolean existsByPhone(String phone);
 
-    boolean existsByEmailIgnoreCase(String email);
+    @Query("select count(c) > 0 from Customer c where c.email = function('citext', :email)")
+    boolean existsByEmail(String email);
 
     @Modifying
     @Query("update Customer c set c.lastLoginAt = :now where c.id = :id")

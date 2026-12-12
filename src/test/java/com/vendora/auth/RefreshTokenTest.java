@@ -1,9 +1,13 @@
 package com.vendora.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.vendora.auth.service.RefreshTokenService;
+import com.vendora.common.error.BusinessException;
+import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.security.PrincipalType;
+import com.vendora.common.security.SessionRevoker;
 import com.vendora.common.security.TokenHasher;
 import com.vendora.support.AbstractIntegrationTest;
 import com.vendora.support.AuthHelper;
@@ -22,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class RefreshTokenTest extends AbstractIntegrationTest {
 
@@ -32,6 +37,12 @@ class RefreshTokenTest extends AbstractIntegrationTest {
 
     @Autowired
     AuthHelper auth;
+
+    @Autowired
+    SessionRevoker revoker;
+
+    @Autowired
+    TransactionTemplate tx;
 
     long shop;
     long owner;
@@ -140,7 +151,8 @@ class RefreshTokenTest extends AbstractIntegrationTest {
     @Test
     void customerToken_isNotAcceptedOnStaffEndpoint() {
         long customer = TestDataFactory.customer(jdbc, shop, "0811111111");
-        String token = refreshTokens.issue(PrincipalType.CUSTOMER, customer, null, null, null);
+        String token = refreshTokens.issue(
+                new CurrentPrincipal(PrincipalType.CUSTOMER, customer, "CUSTOMER", shop, 0), null, null);
         expectError(refresh(token), 401, "401");
     }
 
@@ -245,8 +257,92 @@ class RefreshTokenTest extends AbstractIntegrationTest {
         assertThat(row(token).get("revoked_at")).isNull();
     }
 
+    // The browser may log out with a cookie that another tab has already rotated.
+    @Test
+    void logout_withRotatedToken_revokesTheWholeFamily() {
+        String first = issue();
+        String second = cookie(refresh(first).expectBody().returnResult());
+        http.post()
+                .uri("/api/v1/auth/logout")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + auth.staffToken(owner))
+                .header(HttpHeaders.COOKIE, "rt=" + first)
+                .exchange()
+                .expectStatus()
+                .isOk();
+        assertThat(row(second).get("revoked_at")).isNotNull();
+        assertThat(tokenVersion()).isZero();
+    }
+
+    // A login updates the account row first; a replayed token must wait for that row, not lock around it.
+    @Test
+    void tokenReplay_duringLogin_doesNotDeadlock() throws Exception {
+        String first = issue();
+        refresh(first).expectStatus().isOk();
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?>[] replay = new Future<?>[1];
+            String login = tx.execute(status -> {
+                CurrentPrincipal principal = auth.staff(owner);
+                jdbc.sql("UPDATE users SET last_login_at = now() WHERE id = :id")
+                        .param("id", owner)
+                        .update();
+                replay[0] = pool.submit(() -> refreshTokens.rotate(first, PrincipalType.STAFF, null, null));
+                awaitBlockedQuery();
+                return refreshTokens.issue(principal, null, null);
+            });
+            assertThat(login).isNotBlank();
+            assertThatThrownBy(() -> replay[0].get()).hasCauseInstanceOf(BusinessException.class);
+        }
+    }
+
+    // A stolen token refreshed at the very moment of a password reset must die with the others.
+    @Test
+    void revokeAll_duringRotation_alsoKillsTheNewToken() throws Exception {
+        String stolen = issue();
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?>[] revoke = new Future<?>[1];
+            String next = tx.execute(status -> {
+                String raw = refreshTokens
+                        .rotate(stolen, PrincipalType.STAFF, null, null)
+                        .newRawToken();
+                revoke[0] =
+                        pool.submit(() -> tx.executeWithoutResult(s -> revoker.revokeAll(PrincipalType.STAFF, owner)));
+                awaitBlockedQuery();
+                return raw;
+            });
+            revoke[0].get();
+            assertThat(row(next).get("revoked_at")).isNotNull();
+        }
+    }
+
+    // The old password was checked just before the reset was committed.
+    @Test
+    void issue_withOutdatedTokenVersion_isRefused() {
+        CurrentPrincipal before = auth.staff(owner);
+        tx.executeWithoutResult(s -> revoker.revokeAll(PrincipalType.STAFF, owner));
+        assertThatThrownBy(() -> refreshTokens.issue(before, null, null)).isInstanceOf(BusinessException.class);
+    }
+
+    private void awaitBlockedQuery() {
+        for (int i = 0; i < 100; i++) {
+            // Inside a transaction the activity view is frozen at its first read.
+            jdbc.sql("SELECT pg_stat_clear_snapshot()").query((rs, n) -> "").list();
+            if (jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                            .query(Integer.class)
+                            .single()
+                    > 0) {
+                return;
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        throw new IllegalStateException("The other session never had to wait");
+    }
+
     private String issue() {
-        return refreshTokens.issue(PrincipalType.STAFF, owner, null, "203.0.113.9", "JUnit");
+        return refreshTokens.issue(auth.staff(owner), "203.0.113.9", "JUnit");
     }
 
     private RestTestClient.ResponseSpec refresh(String token) {

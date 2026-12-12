@@ -9,6 +9,7 @@ import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
 import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.security.PrincipalType;
+import com.vendora.common.security.SessionLock;
 import com.vendora.common.security.TokenHasher;
 import com.vendora.common.security.TokenVersionCache;
 import java.net.InetAddress;
@@ -33,6 +34,7 @@ public class RefreshTokenService {
 
     private final RefreshTokenRepository tokens;
     private final TokenVersionCache tokenVersions;
+    private final SessionLock lock;
     private final AuditLogService audit;
     private final Map<PrincipalType, PrincipalLoader> loaders;
     private final VendoraProperties.Jwt jwt;
@@ -43,23 +45,29 @@ public class RefreshTokenService {
     public RefreshTokenService(
             RefreshTokenRepository tokens,
             TokenVersionCache tokenVersions,
+            SessionLock lock,
             AuditLogService audit,
             List<PrincipalLoader> loaders,
             VendoraProperties props,
             Clock clock) {
         this.tokens = tokens;
         this.tokenVersions = tokenVersions;
+        this.lock = lock;
         this.audit = audit;
         this.loaders = loaders.stream().collect(Collectors.toMap(PrincipalLoader::type, Function.identity()));
         this.jwt = props.security().jwt();
         this.clock = clock;
     }
 
-    // familyId null starts a new family (a new login).
+    // Starts a new token family for a new login. Refused when the sessions were revoked after the password check.
     @Transactional
-    public String issue(PrincipalType type, long principalId, UUID familyId, String ip, String userAgent) {
+    public String issue(CurrentPrincipal principal, String ip, String userAgent) {
+        lock.acquire(principal.type(), principal.id());
+        if (!tokenVersions.isLatest(principal)) {
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+        }
         String raw = TokenHasher.newOpaqueToken();
-        save(raw, type, principalId, familyId == null ? UUID.randomUUID() : familyId, ip, userAgent);
+        save(raw, principal.type(), principal.id(), UUID.randomUUID(), ip, userAgent);
         return raw;
     }
 
@@ -67,7 +75,10 @@ public class RefreshTokenService {
     @Transactional(noRollbackFor = BusinessException.class)
     public Rotation rotate(String rawToken, PrincipalType expected, String ip, String userAgent) {
         Instant now = clock.instant();
-        RefreshToken token = tokens.findByTokenHash(TokenHasher.sha256Hex(rawToken))
+        String hash = TokenHasher.sha256Hex(rawToken);
+        // Lock the account before the token row, in the same order as SessionRevoker.
+        tokens.findPrincipalId(hash, expected).ifPresent(id -> lock.acquire(expected, id));
+        RefreshToken token = tokens.findByTokenHash(hash)
                 .filter(t -> t.getPrincipalType() == expected)
                 .orElseThrow(() -> new BadCredentialsException("Unknown refresh token"));
         if (token.getRevokedAt() != null) {
@@ -89,12 +100,13 @@ public class RefreshTokenService {
         return new Rotation(raw, principal);
     }
 
+    // Ends the whole family: the token may already have been rotated by another tab.
     @Transactional
     public void revoke(String rawToken, CurrentPrincipal owner) {
+        lock.acquire(owner.type(), owner.id());
         tokens.findByTokenHash(TokenHasher.sha256Hex(rawToken))
                 .filter(t -> t.getPrincipalType() == owner.type() && t.getPrincipalId() == owner.id())
-                .filter(t -> t.getRevokedAt() == null)
-                .ifPresent(t -> t.revoke(clock.instant()));
+                .ifPresent(t -> tokens.revokeFamily(t.getFamilyId(), clock.instant()));
     }
 
     public Duration ttl(PrincipalType type) {

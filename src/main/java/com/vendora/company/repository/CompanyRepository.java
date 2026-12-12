@@ -13,8 +13,8 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface CompanyRepository extends JpaRepository<Company, Long> {
 
-    Optional<Company> findBySlug(String slug);
-
+    // Compared as citext so the unique index is used.
+    @Query("select count(c) > 0 from Company c where c.slug = function('citext', :slug)")
     boolean existsBySlug(String slug);
 
     // Publishing and switching payment methods off must not run at the same time (BR-C7).

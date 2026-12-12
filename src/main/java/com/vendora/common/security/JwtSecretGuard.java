@@ -1,18 +1,17 @@
 package com.vendora.common.security;
 
-import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 // Outside dev/test the app refuses to start with missing, short or dev-default secrets.
 @Component
-public class JwtSecretGuard implements ApplicationRunner {
+public class JwtSecretGuard implements InitializingBean {
 
     private static final Logger log = LoggerFactory.getLogger(JwtSecretGuard.class);
 
@@ -29,8 +28,13 @@ public class JwtSecretGuard implements ApplicationRunner {
     }
 
     @Override
-    public void run(ApplicationArguments args) {
-        if (Arrays.stream(env.getActiveProfiles()).anyMatch(RELAXED_PROFILES::contains)) {
+    public void afterPropertiesSet() {
+        List<String> profiles = List.of(env.getActiveProfiles());
+        if (profiles.stream().anyMatch(RELAXED_PROFILES::contains)) {
+            if (profiles.contains("prod") || profiles.contains("sit")) {
+                throw new IllegalStateException(
+                        "Startup blocked: profile dev or test is active together with " + profiles);
+            }
             return;
         }
         check("JWT_SECRET_CURRENT", env.getProperty("vendora.security.jwt.current-secret"), true);

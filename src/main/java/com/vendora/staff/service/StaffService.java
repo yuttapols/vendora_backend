@@ -9,6 +9,8 @@ import com.vendora.common.error.InvalidFieldsException.InvalidField;
 import com.vendora.common.notification.EmailLinks;
 import com.vendora.common.notification.EmailTemplate;
 import com.vendora.common.notification.OutboxService;
+import com.vendora.common.ratelimit.RateLimitRule;
+import com.vendora.common.ratelimit.RateLimitService;
 import com.vendora.common.security.ActionPurpose;
 import com.vendora.common.security.ActionTokenService;
 import com.vendora.common.security.PrincipalType;
@@ -25,6 +27,7 @@ import com.vendora.staff.model.UserStatus;
 import com.vendora.staff.repository.UserRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +45,7 @@ public class StaffService {
     private final OutboxService outbox;
     private final EmailLinks links;
     private final AuditLogService audit;
+    private final RateLimitService rateLimits;
 
     public StaffService(
             UserRepository users,
@@ -52,7 +56,8 @@ public class StaffService {
             ShopDirectory shops,
             OutboxService outbox,
             EmailLinks links,
-            AuditLogService audit) {
+            AuditLogService audit,
+            RateLimitService rateLimits) {
         this.users = users;
         this.accounts = accounts;
         this.mapper = mapper;
@@ -62,6 +67,7 @@ public class StaffService {
         this.outbox = outbox;
         this.links = links;
         this.audit = audit;
+        this.rateLimits = rateLimits;
     }
 
     @Transactional(readOnly = true)
@@ -71,9 +77,12 @@ public class StaffService {
 
     // Emails are unique across all shops (BR-U1).
     public StaffDto invite(long companyId, InviteStaffRequest req) {
-        if (users.existsByEmailIgnoreCase(req.email())) {
+        rateLimits.consume(RateLimitRule.INVITE_PER_SHOP, String.valueOf(companyId));
+        if (users.existsByEmail(req.email())) {
             throw new BusinessException(ErrorCode.EMAIL_TAKEN);
         }
+        // Counted only when an email goes out, so another shop cannot use up this person's quota.
+        limitRecipient(req.email());
         ShopBasics shop = shops.basics(companyId);
         User user = users.saveAndFlush(User.invite(
                 companyId, req.email(), req.fullName(), UserRole.valueOf(req.role()), shop.defaultLocale()));
@@ -109,7 +118,14 @@ public class StaffService {
         if (user.getStatus() != UserStatus.INVITED) {
             throw new BusinessException(ErrorCode.VALIDATION);
         }
+        rateLimits.consume(RateLimitRule.INVITE_PER_SHOP, String.valueOf(companyId));
+        limitRecipient(user.getEmail());
         sendInvite(user, shops.basics(companyId).name());
+    }
+
+    // A free shop must not be able to send spam through our mail domain.
+    private void limitRecipient(String email) {
+        rateLimits.consume(RateLimitRule.INVITE_PER_EMAIL, email.toLowerCase(Locale.ROOT));
     }
 
     // BR-C8 keeps one active admin; BR-U4 ends the sessions of a user whose access shrinks or changes.

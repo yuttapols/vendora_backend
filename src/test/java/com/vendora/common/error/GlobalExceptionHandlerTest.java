@@ -127,6 +127,19 @@ class GlobalExceptionHandlerTest extends AbstractIntegrationTest {
                 .isEqualTo("405");
     }
 
+    // No body: the client just said it cannot read JSON.
+    @Test
+    void acceptWithoutJson_returns406() {
+        http.get()
+                .uri("/api/v1/public/health")
+                .header("Accept", "text/csv")
+                .exchange()
+                .expectStatus()
+                .isEqualTo(406)
+                .expectBody()
+                .isEmpty();
+    }
+
     @Test
     void slugUniqueViolation_mapsToSlugTaken() {
         http.post()

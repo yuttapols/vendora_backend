@@ -89,6 +89,19 @@ class RateLimitTest extends AbstractIntegrationTest {
         slug("shop-b").expectStatus().isOk();
     }
 
+    // The shop resolver strips spaces, so the bucket must too.
+    @Test
+    void slugRule_ignoresSpacesAndCase() {
+        for (int i = 0; i < 10; i++) {
+            slug("shop-a").expectStatus().isOk();
+        }
+        http.get()
+                .uri(java.net.URI.create("http://localhost:" + port + "/api/v1/__test/limited-slug/%20%20Shop-A"))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(429);
+    }
+
     @Test
     void adminRoutes_areLimitedPerUserWithoutAnnotation() {
         long shop = TestDataFactory.company(jdbc, "shop-a", "RETAIL_QUEUE");

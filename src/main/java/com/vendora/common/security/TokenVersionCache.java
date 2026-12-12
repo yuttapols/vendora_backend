@@ -45,6 +45,11 @@ public class TokenVersionCache {
         return fromDb.orElse(UNKNOWN);
     }
 
+    // Skips the cache: used where an outdated value would open a session.
+    public boolean isLatest(CurrentPrincipal principal) {
+        return load(principal.type(), principal.id()).orElse(UNKNOWN) == principal.tokenVersion();
+    }
+
     // Returns the new version.
     public int bump(PrincipalType type, long id) {
         String sql = switch (type) {

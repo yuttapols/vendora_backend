@@ -2,6 +2,7 @@ package com.vendora.common.error;
 
 import com.vendora.common.i18n.Messages;
 import com.vendora.common.response.ApiResponse;
+import com.vendora.common.web.BodySizeLimitFilter;
 import com.vendora.common.web.RequestIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -10,6 +11,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -19,6 +21,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -29,6 +32,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 // Single place that turns every exception into ApiResponse — nothing reaches Tomcat's error page.
@@ -108,9 +112,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({
         HttpMessageNotReadableException.class,
         MethodArgumentTypeMismatchException.class,
-        MissingServletRequestParameterException.class
+        MissingServletRequestParameterException.class,
+        MultipartException.class
     })
     ResponseEntity<ApiResponse<Object>> malformed(Exception ex) {
+        if (NestedExceptionUtils.getRootCause(ex) instanceof BodySizeLimitFilter.BodyTooLargeException) {
+            return system(HttpStatus.CONTENT_TOO_LARGE);
+        }
         log.info("Malformed request: {}", ex.getClass().getSimpleName());
         return ResponseEntity.badRequest().body(error(ErrorCode.MALFORMED_REQUEST, null));
     }
@@ -169,6 +177,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     ResponseEntity<ApiResponse<Object>> unsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
         return system(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    // No body: the client does not accept JSON.
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    ResponseEntity<Void> notAcceptable(HttpMediaTypeNotAcceptableException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
     }
 
     @ExceptionHandler(ServiceUnavailableException.class)

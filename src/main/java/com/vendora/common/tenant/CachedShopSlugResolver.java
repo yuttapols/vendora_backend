@@ -62,7 +62,7 @@ public class CachedShopSlugResolver implements ShopSlugResolver {
     }
 
     private Optional<Long> load(String slug) {
-        return jdbc.sql("SELECT id FROM companies WHERE slug = :slug")
+        return jdbc.sql("SELECT id FROM companies WHERE slug = CAST(:slug AS citext)")
                 .param("slug", slug)
                 .query(Long.class)
                 .optional();

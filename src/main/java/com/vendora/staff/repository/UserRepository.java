@@ -14,13 +14,16 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
-    Optional<User> findByEmailIgnoreCase(String email);
+    // Compared as citext so the unique index is used. IgnoreCase would scan and match look-alike letters.
+    @Query("select u from User u where u.email = function('citext', :email)")
+    Optional<User> findByEmail(String email);
 
     Optional<User> findByIdAndCompanyId(Long id, Long companyId);
 
     List<User> findByCompanyIdOrderById(Long companyId);
 
-    boolean existsByEmailIgnoreCase(String email);
+    @Query("select count(u) > 0 from User u where u.email = function('citext', :email)")
+    boolean existsByEmail(String email);
 
     List<User> findByRoleOrderById(UserRole role);
 

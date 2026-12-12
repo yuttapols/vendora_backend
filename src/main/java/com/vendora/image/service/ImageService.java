@@ -96,7 +96,8 @@ public class ImageService {
     private ImageRef replace(
             ImageKind kind, long companyId, CurrentPrincipal actor, MultipartFile file, ImageAttacher attacher) {
         ValidImage valid = validator.validate(kind, file);
-        UploadSpec spec = new UploadSpec(kind.preset(), ImageFolders.of(env, kind, companyId), kind.deliveryType());
+        UploadSpec spec = new UploadSpec(
+                kind.preset(), ImageFolders.of(env, kind, companyId), kind.deliveryType(), kind.maxEdge());
         UploadResult uploaded = upload(valid.bytes(), spec);
         if (!spec.type().equals(uploaded.type()) || !spec.assetFolder().equals(uploaded.assetFolder())) {
             discard(companyId, uploaded);
@@ -138,7 +139,7 @@ public class ImageService {
     }
 
     private void discard(long companyId, UploadResult uploaded) {
-        cleaner.destroy(cleaner.register(companyId, uploaded.publicId(), uploaded.type()));
+        cleaner.discard(companyId, uploaded.publicId(), uploaded.type());
     }
 
     private static BusinessException failed(String reason) {

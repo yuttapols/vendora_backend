@@ -11,3 +11,4 @@ deploy/backups/
 deploy/caddy-root.crt
 .superpowers/
 uploads/
+.team/

@@ -10,12 +10,17 @@ public enum RateLimitRule {
     SIGNUP(5, Duration.ofHours(1), Scope.IP),
     SLUG_AVAILABILITY(30, Duration.ofMinutes(1), Scope.IP),
     PUBLIC_GET(120, Duration.ofMinutes(1), Scope.IP),
-    ADMIN(300, Duration.ofMinutes(1), Scope.USER);
+    ADMIN(300, Duration.ofMinutes(1), Scope.USER),
+    // Keys below are passed by the service, not read from the request.
+    INVITE_PER_SHOP(20, Duration.ofHours(1), Scope.SHOP),
+    INVITE_PER_EMAIL(3, Duration.ofHours(1), Scope.EMAIL),
+    LOGO_UPLOAD(20, Duration.ofHours(1), Scope.SHOP);
 
     public enum Scope {
         IP,
         IP_SLUG,
         EMAIL,
+        SHOP,
         USER
     }
 

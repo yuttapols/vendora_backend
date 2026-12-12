@@ -218,13 +218,9 @@ public class CustomerAuthService {
     }
 
     private CustomerLoginResponse newSession(CustomerAccount account, ClientInfo client) {
-        String refresh =
-                refreshTokens.issue(PrincipalType.CUSTOMER, account.id(), null, client.ip(), client.userAgent());
-        return new CustomerLoginResponse(
-                jwtService.issueAccess(CustomerPrincipalLoader.principalOf(account)),
-                accessTtlSeconds,
-                toMe(account),
-                refresh);
+        CurrentPrincipal principal = CustomerPrincipalLoader.principalOf(account);
+        String refresh = refreshTokens.issue(principal, client.ip(), client.userAgent());
+        return new CustomerLoginResponse(jwtService.issueAccess(principal), accessTtlSeconds, toMe(account), refresh);
     }
 
     // Separate from staff lockout keys: one phone may be a member of several shops.

@@ -67,6 +67,17 @@ class SignupTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void nonAsciiEmail_isRejected() {
+        signup(request("my-shop", "v\u0131ctim@gma\u0131l.com"))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.data.fieldErrors[0].field")
+                .isEqualTo("email");
+        assertThat(count("users")).isZero();
+    }
+
+    @Test
     void BR_C10_signupDineIn_defaultsThemeSunset() {
         var body = request("my-shop", "owner@a.test");
         body.put("shopType", "DINE_IN_TABLE");

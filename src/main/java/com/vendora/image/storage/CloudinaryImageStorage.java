@@ -1,6 +1,8 @@
 package com.vendora.image.storage;
 
 import com.cloudinary.Cloudinary;
+import com.cloudinary.Transformation;
+import com.cloudinary.Uploader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,6 +17,7 @@ public class CloudinaryImageStorage implements ImageStorage {
     private static final long DOWNLOAD_TTL_SECONDS = 60;
 
     private final Cloudinary cloudinary;
+    private final Uploader uploader;
     private final Clock clock;
     private final HttpClient http =
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -24,6 +27,8 @@ public class CloudinaryImageStorage implements ImageStorage {
         this.clock = clock;
         this.cloudinary.config.secure = true;
         this.cloudinary.config.timeout = TIMEOUT_SECONDS;
+        // Each uploader() call builds a new HTTP client, so keep one. It reads the timeout set above.
+        this.uploader = cloudinary.uploader();
     }
 
     @Override
@@ -38,12 +43,12 @@ public class CloudinaryImageStorage implements ImageStorage {
 
     @Override
     public UploadResult upload(byte[] content, UploadSpec spec) {
-        return toResult(call("upload", () -> cloudinary.uploader().upload(content, uploadOptions(spec))));
+        return toResult(call("upload", () -> uploader.upload(content, uploadOptions(spec))));
     }
 
     @Override
     public void destroy(String publicId, String type) {
-        Map<?, ?> response = call("destroy", () -> cloudinary.uploader().destroy(publicId, destroyOptions(type)));
+        Map<?, ?> response = call("destroy", () -> uploader.destroy(publicId, destroyOptions(type)));
         Object result = response.get("result");
         if (!"ok".equals(result) && !"not found".equals(result)) {
             throw new ImageStorageException("Cloudinary destroy answered: " + result);
@@ -85,12 +90,19 @@ public class CloudinaryImageStorage implements ImageStorage {
         throw new ImageStorageException("Cloudinary search answered without total_count");
     }
 
+    // The transformation replaces the one in the preset: same size limit, plus removal of EXIF/GPS from the original.
     public static Map<String, Object> uploadOptions(UploadSpec spec) {
         return Map.of(
                 "upload_preset", spec.preset(),
                 "asset_folder", spec.assetFolder(),
                 "type", spec.type(),
-                "resource_type", "image");
+                "resource_type", "image",
+                "transformation",
+                        new Transformation<>()
+                                .crop("limit")
+                                .width(spec.maxEdge())
+                                .height(spec.maxEdge())
+                                .flags("force_strip"));
     }
 
     public static Map<String, Object> destroyOptions(String type) {

@@ -23,8 +23,6 @@
         <nimbus-jose-jwt.version>10.9.1</nimbus-jose-jwt.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <bucket4j.version>8.14.0</bucket4j.version>
-        <tika.version>3.2.0</tika.version>
-        <thumbnailator.version>0.4.20</thumbnailator.version>
         <springdoc.version>3.1.0</springdoc.version>
         <logstash-logback-encoder.version>8.1</logstash-logback-encoder.version>
         <archunit.version>1.4.1</archunit.version>
@@ -106,16 +104,6 @@
             <groupId>org.mapstruct</groupId>
             <artifactId>mapstruct</artifactId>
             <version>${mapstruct.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.tika</groupId>
-            <artifactId>tika-core</artifactId>
-            <version>${tika.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>net.coobird</groupId>
-            <artifactId>thumbnailator</artifactId>
-            <version>${thumbnailator.version}</version>
         </dependency>
         <dependency>
             <groupId>com.cloudinary</groupId>
