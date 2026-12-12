@@ -3,6 +3,7 @@ package com.vendora.auth.controller;
 import com.vendora.auth.dto.LoginRequest;
 import com.vendora.auth.dto.LoginResponse;
 import com.vendora.auth.dto.MeResponse;
+import com.vendora.auth.dto.RefreshRequest;
 import com.vendora.auth.service.RefreshTokenService;
 import com.vendora.auth.service.StaffAuthService;
 import com.vendora.auth.web.AuthCookieWriter;
@@ -13,11 +14,14 @@ import com.vendora.common.response.MessageKey;
 import com.vendora.common.security.PrincipalType;
 import com.vendora.common.security.SecurityUtils;
 import com.vendora.common.web.ClientIpResolver;
+import com.vendora.common.web.CookieRequestGuard;
 import com.vendora.common.web.RequestIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -32,16 +36,19 @@ public class StaffAuthController {
     private final RefreshTokenService refreshTokens;
     private final AuthCookieWriter cookies;
     private final ClientIpResolver clientIp;
+    private final CookieRequestGuard cookieGuard;
 
     public StaffAuthController(
             StaffAuthService authService,
             RefreshTokenService refreshTokens,
             AuthCookieWriter cookies,
-            ClientIpResolver clientIp) {
+            ClientIpResolver clientIp,
+            CookieRequestGuard cookieGuard) {
         this.authService = authService;
         this.refreshTokens = refreshTokens;
         this.cookies = cookies;
         this.clientIp = clientIp;
+        this.cookieGuard = cookieGuard;
     }
 
     @PostMapping("/login")
@@ -50,7 +57,39 @@ public class StaffAuthController {
     public ApiResponse<LoginResponse> login(
             @Valid @RequestBody LoginRequest req, HttpServletRequest request, HttpServletResponse response) {
         LoginResponse result = authService.login(req.email(), req.password(), clientIp.info(request));
-        return ApiResponse.success(deliver(result, request, response), MessageKey.of("success.loggedIn"));
+        return ApiResponse.success(deliver(result, isNative(request), response), MessageKey.of("success.loggedIn"));
+    }
+
+    @PostMapping("/refresh")
+    @PreAuthorize("permitAll()")
+    public ApiResponse<LoginResponse> refresh(
+            @Valid @RequestBody(required = false) RefreshRequest body,
+            @CookieValue(name = AuthCookieWriter.REFRESH_COOKIE, required = false) String cookie,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        String fromBody = bodyToken(body, request);
+        if (fromBody == null) {
+            cookieGuard.require(request);
+        }
+        String raw = fromBody != null ? fromBody : cookie;
+        if (raw == null) {
+            throw new BadCredentialsException("No refresh token");
+        }
+        LoginResponse result = authService.refresh(raw, clientIp.info(request));
+        return ApiResponse.success(deliver(result, fromBody != null, response));
+    }
+
+    @PostMapping("/logout")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN_COMPANY','EMPLOYEE')")
+    public ApiResponse<Void> logout(
+            @Valid @RequestBody(required = false) RefreshRequest body,
+            @CookieValue(name = AuthCookieWriter.REFRESH_COOKIE, required = false) String cookie,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        String fromBody = bodyToken(body, request);
+        authService.logout(fromBody != null ? fromBody : cookie, SecurityUtils.current());
+        cookies.clear(response, PrincipalType.STAFF);
+        return ApiResponse.success(null, MessageKey.of("success.loggedOut"));
     }
 
     @GetMapping("/me")
@@ -59,9 +98,21 @@ public class StaffAuthController {
         return ApiResponse.success(authService.me(SecurityUtils.current()));
     }
 
-    private LoginResponse deliver(LoginResponse result, HttpServletRequest request, HttpServletResponse response) {
+    // Native gets the token in the body only when it did not come from the cookie,
+    // so a script on the page can never read it.
+    private LoginResponse deliver(LoginResponse result, boolean inBody, HttpServletResponse response) {
+        if (inBody) {
+            return result;
+        }
         cookies.write(response, PrincipalType.STAFF, result.refreshToken(), refreshTokens.ttl(PrincipalType.STAFF));
-        boolean isNative = "native".equals(request.getHeader(RequestIdFilter.HEADER_CLIENT));
-        return isNative ? result : new LoginResponse(result.accessToken(), result.expiresIn(), result.user(), null);
+        return new LoginResponse(result.accessToken(), result.expiresIn(), result.user(), null);
+    }
+
+    private static String bodyToken(RefreshRequest body, HttpServletRequest request) {
+        return isNative(request) && body != null ? body.refreshToken() : null;
+    }
+
+    private static boolean isNative(HttpServletRequest request) {
+        return "native".equals(request.getHeader(RequestIdFilter.HEADER_CLIENT));
     }
 }

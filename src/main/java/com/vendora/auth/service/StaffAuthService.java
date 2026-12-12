@@ -12,10 +12,8 @@ import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.security.JwtService;
 import com.vendora.common.security.Masking;
 import com.vendora.common.security.PrincipalType;
-import com.vendora.common.tenant.CompanyStatusCache;
 import com.vendora.common.web.ClientIpResolver.ClientInfo;
 import com.vendora.company.dto.CompanyAccessDto;
-import com.vendora.company.entity.CompanyStatus;
 import com.vendora.company.service.CompanyQueryService;
 import com.vendora.staff.entity.User;
 import com.vendora.staff.entity.UserRole;
@@ -26,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -37,7 +36,7 @@ public class StaffAuthService {
 
     private final UserRepository users;
     private final CompanyQueryService companies;
-    private final CompanyStatusCache companyStatus;
+    private final StaffPrincipalLoader principals;
     private final LoginAttemptService attempts;
     private final RefreshTokenService refreshTokens;
     private final JwtService jwtService;
@@ -51,7 +50,7 @@ public class StaffAuthService {
     public StaffAuthService(
             UserRepository users,
             CompanyQueryService companies,
-            CompanyStatusCache companyStatus,
+            StaffPrincipalLoader principals,
             LoginAttemptService attempts,
             RefreshTokenService refreshTokens,
             JwtService jwtService,
@@ -62,7 +61,7 @@ public class StaffAuthService {
             VendoraProperties props) {
         this.users = users;
         this.companies = companies;
-        this.companyStatus = companyStatus;
+        this.principals = principals;
         this.attempts = attempts;
         this.refreshTokens = refreshTokens;
         this.jwtService = jwtService;
@@ -85,18 +84,36 @@ public class StaffAuthService {
             attempts.recordFailure(emailLower, client.ip());
             throw denied(ErrorCode.INVALID_CREDENTIALS, user, emailLower);
         }
-        ErrorCode blocked = blockedReason(user);
-        if (blocked != null) {
-            throw denied(blocked, user, emailLower);
+        Optional<ErrorCode> blocked = principals.blockedReason(user);
+        if (blocked.isPresent()) {
+            throw denied(blocked.get(), user, emailLower);
         }
         attempts.reset(emailLower);
-        CurrentPrincipal principal = principalOf(user);
+        CurrentPrincipal principal = StaffPrincipalLoader.principalOf(user);
         String refresh = tx.execute(status -> {
             users.touchLastLogin(user.getId(), clock.instant());
             audit.recordAs(principal, AuditAction.LOGIN_SUCCESS, user.getCompanyId(), "USER", user.getId(), null);
             return refreshTokens.issue(PrincipalType.STAFF, user.getId(), null, client.ip(), client.userAgent());
         });
         return new LoginResponse(jwtService.issueAccess(principal), accessTtlSeconds, toDto(user), refresh);
+    }
+
+    public LoginResponse refresh(String rawToken, ClientInfo client) {
+        RefreshTokenService.Rotation rotation =
+                refreshTokens.rotate(rawToken, PrincipalType.STAFF, client.ip(), client.userAgent());
+        User user = users.findById(rotation.principal().id())
+                .orElseThrow(() -> new BusinessException(ErrorCode.ACCOUNT_DISABLED));
+        return new LoginResponse(
+                jwtService.issueAccess(rotation.principal()), accessTtlSeconds, toDto(user), rotation.newRawToken());
+    }
+
+    public void logout(String rawToken, CurrentPrincipal principal) {
+        tx.executeWithoutResult(status -> {
+            if (rawToken != null) {
+                refreshTokens.revoke(rawToken, principal);
+            }
+            audit.recordAs(principal, AuditAction.LOGOUT, principal.companyId(), "USER", principal.id(), null);
+        });
     }
 
     public MeResponse me(CurrentPrincipal principal) {
@@ -110,21 +127,6 @@ public class StaffAuthService {
                 access.summary(),
                 access.capabilities().stream().map(Enum::name).toList(),
                 permissions(user.getRole(), access));
-    }
-
-    private ErrorCode blockedReason(User user) {
-        if (user.getStatus() == UserStatus.DISABLED) {
-            return ErrorCode.ACCOUNT_DISABLED;
-        }
-        if (user.getCompanyId() == null) {
-            return null;
-        }
-        if (user.getRole() == UserRole.ADMIN_COMPANY && user.getEmailVerifiedAt() == null) {
-            return ErrorCode.EMAIL_NOT_VERIFIED;
-        }
-        return companyStatus.status(user.getCompanyId()) == CompanyStatus.SUSPENDED
-                ? ErrorCode.COMPANY_SUSPENDED
-                : null;
     }
 
     private BusinessException denied(ErrorCode code, User user, String emailLower) {
@@ -150,11 +152,6 @@ public class StaffAuthService {
             result.add("VIEW_REPORTS");
         }
         return result;
-    }
-
-    private static CurrentPrincipal principalOf(User user) {
-        return new CurrentPrincipal(
-                PrincipalType.STAFF, user.getId(), user.getRole().name(), user.getCompanyId(), user.getTokenVersion());
     }
 
     private static StaffUserDto toDto(User user) {

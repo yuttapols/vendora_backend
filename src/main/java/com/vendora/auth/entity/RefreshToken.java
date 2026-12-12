@@ -77,6 +77,15 @@ public class RefreshToken {
         this.userAgent = userAgent;
     }
 
+    public void revoke(Instant now) {
+        revokedAt = now;
+    }
+
+    public void replaceWith(RefreshToken next, Instant now) {
+        revokedAt = now;
+        replacedById = next.id;
+    }
+
     public Long getId() {
         return id;
     }
