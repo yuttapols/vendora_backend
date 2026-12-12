@@ -1,0 +1,16 @@
+DB_URL: jdbc:postgresql://overridden-by-service-connection/vendora
+DB_USERNAME: overridden
+DB_PASSWORD: overridden
+REDIS_HOST: localhost
+REDIS_PASSWORD: ""
+SMTP_HOST: localhost
+SMTP_PORT: 2525
+TRUSTED_PROXY_REGEX: 127\.0\.0\.1
+BASE_DOMAIN: vendora.test
+UPLOAD_ROOT: ${java.io.tmpdir}/vendora-test-uploads
+JWT_KID_CURRENT: test-1
+JWT_SECRET_CURRENT: dGVzdC1vbmx5LWp3dC1zZWNyZXQtdGhhdC1pcy1sb25nLWVub3VnaC0zMmI=
+GUEST_COOKIE_SECRET: dGVzdC1vbmx5LWd1ZXN0LWNvb2tpZS1zZWNyZXQtbG9uZy1lbm91Z2g=
+
+spring.mail.properties.mail.smtp.starttls.enable: false
+vendora.outbox.poll-interval: PT1H

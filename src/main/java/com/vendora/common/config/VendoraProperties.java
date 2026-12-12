@@ -1,0 +1,60 @@
+package com.vendora.common.config;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.time.Duration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
+
+@Validated
+@ConfigurationProperties(prefix = "vendora")
+public record VendoraProperties(
+        @NotBlank String baseDomain,
+        @Valid @NotNull Links links,
+        @Valid @NotNull Security security,
+        @Valid @NotNull Storage storage,
+        @Valid @NotNull Outbox outbox,
+        @Valid @NotNull Cache cache) {
+
+    public record Links(
+            @NotBlank String backofficeBase, @NotBlank String storefrontBase) {}
+
+    public record Security(
+            @Valid @NotNull Jwt jwt,
+            @NotBlank String guestCookieSecret,
+            @Valid @NotNull Login login) {}
+
+    public record Jwt(
+            @NotBlank String currentKid,
+            @NotBlank String currentSecret,
+            String previousSecret,
+            @NotNull Duration accessTtl,
+            @NotNull Duration refreshTtlStaff,
+            @NotNull Duration refreshTtlCustomer) {}
+
+    public record Login(
+            @Min(1) int maxAttempts,
+            @NotNull Duration lockDuration,
+            @Min(1) int ipMaxAttempts,
+            @NotNull Duration ipWindow) {}
+
+    public record Storage(
+            @NotBlank String root,
+            @NotBlank String publicUrlPrefix,
+            @Min(1) long logoMaxBytes,
+            @Min(1) long productImageMaxBytes,
+            @Min(1) long slipMaxBytes) {}
+
+    public record Outbox(
+            @NotNull Duration pollInterval,
+            @Min(1) int batchSize,
+            @Min(1) int maxAttempts) {}
+
+    public record Cache(
+            @NotNull Duration menuTtl,
+            @NotNull Duration companyStatusTtl,
+            @NotNull Duration slugTtl,
+            @NotNull Duration tokenVersionTtl) {}
+}

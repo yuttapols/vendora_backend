@@ -1,0 +1,33 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/vendora}
+    username: ${DB_USERNAME:vendora_app}
+    password: ${DB_PASSWORD:vendora_app_dev}
+  flyway:
+    user: ${FLYWAY_USERNAME:vendora_owner}
+    password: ${FLYWAY_PASSWORD:vendora_owner_dev}
+  data.redis:
+    host: ${REDIS_HOST:localhost}
+    password: ${REDIS_PASSWORD:redis_dev}
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    properties.mail.smtp.starttls.enable: false
+
+server.tomcat.remoteip.internal-proxies: ${TRUSTED_PROXY_REGEX:127\.0\.0\.1}
+
+springdoc:
+  api-docs.enabled: true
+  swagger-ui.enabled: true
+
+vendora:
+  base-domain: ${BASE_DOMAIN:localhost}
+  links:
+    backoffice-base: http://localhost:5173/admin
+    storefront-base: http://localhost:3000
+  security:
+    jwt:
+      current-kid: ${JWT_KID_CURRENT:dev-1}
+      current-secret: ${JWT_SECRET_CURRENT:ZGV2LW9ubHktand0LXNlY3JldC1jaGFuZ2UtbWUtMzItYnl0ZXMtbWlu}
+    guest-cookie-secret: ${GUEST_COOKIE_SECRET:ZGV2LW9ubHktZ3Vlc3QtY29va2llLXNlY3JldC0zMi1ieXRlcy1taW4=}
+  storage.root: ${UPLOAD_ROOT:./uploads}

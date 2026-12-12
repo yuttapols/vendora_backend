@@ -1,0 +1,121 @@
+spring:
+  application.name: vendora-api
+  threads.virtual.enabled: true
+  main.keep-alive: true
+  lifecycle.timeout-per-shutdown-phase: 20s
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc.batch_size: 50
+        order_inserts: true
+        order_updates: true
+        default_batch_fetch_size: 50
+        query.fail_on_pagination_over_collection_fetch: true
+        session.events.log.LOG_QUERIES_SLOWER_THAN_MS: 200
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:20}
+      minimum-idle: 5
+      connection-timeout: 3000
+      max-lifetime: 1800000
+      leak-detection-threshold: 30000
+      data-source-properties:
+        options: "-c statement_timeout=10000 -c lock_timeout=3000"
+  flyway:
+    user: ${FLYWAY_USERNAME}
+    password: ${FLYWAY_PASSWORD}
+    locations: classpath:db/migration
+    clean-disabled: true
+    validate-on-migrate: true
+    baseline-on-migrate: false
+  data.redis:
+    host: ${REDIS_HOST}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD}
+    timeout: 500ms
+    connect-timeout: 2s
+  servlet.multipart:
+    max-file-size: 5MB
+    max-request-size: 6MB
+  mail:
+    host: ${SMTP_HOST}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+  jackson:
+    default-property-inclusion: non_null
+  task.scheduling.shutdown.await-termination: true
+
+server:
+  port: 8080
+  forward-headers-strategy: native
+  shutdown: graceful
+  compression.enabled: false
+  max-http-request-header-size: 16KB
+  tomcat:
+    max-swallow-size: 6MB
+    connection-timeout: 10s
+    max-connections: 2000
+    accept-count: 100
+    remoteip.internal-proxies: ${TRUSTED_PROXY_REGEX}
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health.probes.enabled: true
+  server.port: 8081
+
+springdoc:
+  api-docs:
+    enabled: false
+    path: /api/v1/docs/openapi.json
+  swagger-ui:
+    enabled: false
+    path: /api/v1/docs
+
+vendora:
+  base-domain: ${BASE_DOMAIN}
+  links:
+    backoffice-base: https://${BASE_DOMAIN}/admin
+    storefront-base: https://${BASE_DOMAIN}
+  security:
+    jwt:
+      current-kid: ${JWT_KID_CURRENT}
+      current-secret: ${JWT_SECRET_CURRENT}
+      previous-secret: ${JWT_SECRET_PREVIOUS:}
+      access-ttl: ${JWT_ACCESS_TTL:PT15M}
+      refresh-ttl-staff: ${JWT_REFRESH_TTL_STAFF:P14D}
+      refresh-ttl-customer: ${JWT_REFRESH_TTL_CUSTOMER:P30D}
+    guest-cookie-secret: ${GUEST_COOKIE_SECRET}
+    login:
+      max-attempts: 5
+      lock-duration: PT15M
+      ip-max-attempts: 20
+      ip-window: PT15M
+  storage:
+    root: ${UPLOAD_ROOT}
+    public-url-prefix: /files
+    logo-max-bytes: 2097152
+    product-image-max-bytes: 5242880
+    slip-max-bytes: 2097152
+  outbox:
+    poll-interval: PT5S
+    batch-size: 20
+    max-attempts: 5
+  cache:
+    menu-ttl: PT10M
+    company-status-ttl: PT60S
+    slug-ttl: PT10M
+    token-version-ttl: PT1H
