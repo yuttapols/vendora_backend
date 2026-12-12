@@ -27,9 +27,11 @@ public class SessionRevoker {
     @Transactional(propagation = Propagation.MANDATORY)
     public int revokeAll(PrincipalType type, long principalId) {
         lock.acquire(type, principalId);
+        // Expired tokens are useless already, and the retention job may be locking them in another order.
         jdbc.sql("""
                         UPDATE refresh_tokens SET revoked_at = :now
-                        WHERE principal_type = :type AND principal_id = :id AND revoked_at IS NULL
+                        WHERE principal_type = :type AND principal_id = :id
+                          AND revoked_at IS NULL AND expires_at > :now
                         """)
                 .param("now", clock.instant().atOffset(ZoneOffset.UTC))
                 .param("type", type.name())

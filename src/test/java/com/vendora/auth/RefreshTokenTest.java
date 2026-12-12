@@ -1,6 +1,7 @@
 package com.vendora.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.vendora.auth.service.RefreshTokenService;
@@ -20,6 +21,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -312,6 +314,53 @@ class RefreshTokenTest extends AbstractIntegrationTest {
             revoke[0].get();
             assertThat(row(next).get("revoked_at")).isNotNull();
         }
+    }
+
+    // The retention job locks expired tokens; a password change must neither wait for them nor deadlock with it.
+    @Test
+    void revokeAll_doesNotTouchExpiredTokens() throws Exception {
+        String expired = issue();
+        clock.advance(Duration.ofDays(14));
+        String live = issue();
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(status -> {
+                jdbc.sql("SELECT id FROM refresh_tokens WHERE token_hash = :hash FOR UPDATE")
+                        .param("hash", TokenHasher.sha256Hex(expired))
+                        .query(Long.class)
+                        .single();
+                Future<?> revoke =
+                        pool.submit(() -> tx.executeWithoutResult(s -> revoker.revokeAll(PrincipalType.STAFF, owner)));
+                assertThatCode(() -> revoke.get(10, TimeUnit.SECONDS)).doesNotThrowAnyException();
+            });
+        }
+        assertThat(row(live).get("revoked_at")).isNotNull();
+        assertThat(row(expired).get("revoked_at")).isNull();
+        expectError(refresh(expired), 401, "ER-001-005");
+    }
+
+    // The refresh arrived before the token expired but had to wait for a password reset that ended after it.
+    @Test
+    void tokenExpiringWhileRefreshWaitsForRevokeAll_isRejected() throws Exception {
+        String token = issue();
+        clock.advance(Duration.ofDays(14).minusSeconds(1));
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?>[] refresh = new Future<?>[1];
+            tx.executeWithoutResult(status -> {
+                jdbc.sql("SELECT id FROM users WHERE id = :id FOR UPDATE")
+                        .param("id", owner)
+                        .query(Long.class)
+                        .single();
+                refresh[0] = pool.submit(() -> refreshTokens.rotate(token, PrincipalType.STAFF, null, null));
+                awaitBlockedQuery();
+                clock.advance(Duration.ofSeconds(2));
+                revoker.revokeAll(PrincipalType.STAFF, owner);
+            });
+            assertThatThrownBy(() -> refresh[0].get()).hasCauseInstanceOf(BusinessException.class);
+        }
+        assertThat(jdbc.sql("SELECT count(*) FROM refresh_tokens")
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
     }
 
     // The old password was checked just before the reset was committed.

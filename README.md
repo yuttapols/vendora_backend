@@ -44,7 +44,8 @@ profile `sit` ไม่มีค่าเริ่มต้น ต้องต�
 ## รูปภาพ (Cloudinary)
 
 - ใส่ `CLOUDINARY_URL` (API key เฉพาะของ backend ห้ามใช้ Root) และ `VENDORA_ENV=dev|sit|prod` ใน `.env`
-  ไม่ใส่ = แอปรันได้ปกติ แต่การอัปโหลดตอบ `ER-000-010`
+  ไม่ใส่ `CLOUDINARY_URL` = แอปรันได้ปกติ แต่การอัปโหลดตอบ `ER-000-010`
+- profile `prod` กับ `VENDORA_ENV=prod` ต้องมาคู่กัน และ `prod` ต้องเป็น profile เดียว ไม่งั้นแอปไม่เริ่ม
 - ขนาดไฟล์สูงสุดและรอบของ job แก้ที่ `vendora.images.*` ใน `application.yml`
 - test ปกติไม่ต่อ Cloudinary จริง ทดสอบของจริงด้วย
   `CLOUDINARY_LIVE_TEST=true CLOUDINARY_URL=... ./mvnw test -Dtest=CloudinaryLiveTest`

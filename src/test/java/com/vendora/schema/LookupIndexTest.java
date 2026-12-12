@@ -3,6 +3,7 @@ package com.vendora.schema;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.vendora.auth.repository.RefreshTokenRepository;
+import com.vendora.common.retention.RetentionJob;
 import com.vendora.common.security.ActionPurpose;
 import com.vendora.common.security.ActionTokenService;
 import com.vendora.common.security.PrincipalType;
@@ -15,6 +16,7 @@ import com.vendora.staff.repository.UserRepository;
 import com.vendora.support.AbstractIntegrationTest;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +46,9 @@ class LookupIndexTest extends AbstractIntegrationTest {
 
     @Autowired
     ConsoleAuditQuery audit;
+
+    @Autowired
+    RetentionJob retention;
 
     @Autowired
     TransactionTemplate tx;
@@ -151,6 +156,22 @@ class LookupIndexTest extends AbstractIntegrationTest {
     @Test
     void auditOfAllShops_readsOnePage() {
         assertReads("audit_logs", 51, () -> audit.list(null, null, null, null, null));
+    }
+
+    // Every deleted token is checked against replaced_by_id; without an index that is one table scan per row.
+    @Test
+    void retentionOfRefreshTokens_doesNotScanTheTablePerRow() {
+        clock.advance(Duration.ofDays(60));
+        tx.executeWithoutResult(status -> {
+            jdbc.sql("SET LOCAL enable_seqscan = off").update();
+            long before = sequentialScans("refresh_tokens");
+            retention.run();
+            assertThat(sequentialScans("refresh_tokens") - before).isZero();
+        });
+        assertThat(jdbc.sql("SELECT count(*) FROM refresh_tokens")
+                        .query(Long.class)
+                        .single())
+                .isZero();
     }
 
     private void assertReads(String table, long expected, Runnable lookup) {

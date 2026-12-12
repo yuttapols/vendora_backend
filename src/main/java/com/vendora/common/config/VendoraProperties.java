@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.Duration;
 import java.util.List;
+import org.hibernate.validator.constraints.time.DurationMin;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -20,6 +21,7 @@ public record VendoraProperties(
         @Valid @NotNull Images images,
         @Valid @NotNull Mail mail,
         @Valid @NotNull Outbox outbox,
+        @Valid @NotNull Retention retention,
         @Valid @NotNull Cache cache) {
 
     public record Links(
@@ -64,6 +66,13 @@ public record VendoraProperties(
             @NotNull Duration pollInterval,
             @Min(1) int batchSize,
             @NotEmpty List<@NotNull Duration> retryDelays) {}
+
+    // At least a day: a bare number binds as milliseconds and would wipe the tokens reuse detection needs.
+    public record Retention(
+            @NotNull @DurationMin(days = 1) Duration refreshTokens,
+            @NotNull @DurationMin(days = 1) Duration actionTokens,
+            @NotNull @DurationMin(days = 1) Duration sentMails,
+            @Min(1) int batchSize) {}
 
     public record Cache(
             @NotNull Duration menuTtl,
