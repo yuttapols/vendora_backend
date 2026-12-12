@@ -6,11 +6,12 @@ Backend ของ Vendora (Spring Boot 4.1, Java 25, PostgreSQL 17, Redis 7) —
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 25)
-cp .env.example .env                                # ค่า dev; เติม JWT_SECRET_CURRENT / GUEST_COOKIE_SECRET ด้วย openssl rand -base64 48
-docker compose -f docker-compose.dev.yml up -d      # postgres:17, redis:7.4, mailpit (http://localhost:8025)
+docker compose -f docker-compose.dev.yml up -d      # postgres:17, redis:7.4, mailpit (http://localhost:8026)
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
+- พอร์ต dev: Postgres 5433, Redis 6380, SMTP 1026 (ตั้งให้ไม่ชนกับ project อื่นบนเครื่อง)
+- profile `dev` มีค่าเริ่มต้นครบ ไม่ต้องตั้ง env; `.env.example` คือรายการตัวแปรทั้งหมดสำหรับ sit/prod
 - Health: `http://localhost:8080/api/v1/public/health`
 - Swagger (dev): `http://localhost:8080/api/v1/docs`
 - หยุด dev stack: `docker compose -f docker-compose.dev.yml down`

@@ -1,6 +1,7 @@
 spring:
+  config.import: "optional:file:./.env[.properties]"
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/vendora}
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/vendora}
     username: ${DB_USERNAME:vendora_app}
     password: ${DB_PASSWORD:vendora_app_dev}
   flyway:
@@ -8,10 +9,11 @@ spring:
     password: ${FLYWAY_PASSWORD:vendora_owner_dev}
   data.redis:
     host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6380}
     password: ${REDIS_PASSWORD:redis_dev}
   mail:
     host: ${SMTP_HOST:localhost}
-    port: ${SMTP_PORT:1025}
+    port: ${SMTP_PORT:1026}
     properties.mail.smtp.starttls.enable: false
 
 server.tomcat.remoteip.internal-proxies: ${TRUSTED_PROXY_REGEX:127\.0\.0\.1}
