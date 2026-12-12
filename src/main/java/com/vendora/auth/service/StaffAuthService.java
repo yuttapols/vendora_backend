@@ -90,11 +90,16 @@ public class StaffAuthService {
         }
         attempts.reset(emailLower);
         CurrentPrincipal principal = StaffPrincipalLoader.principalOf(user);
-        String refresh = tx.execute(status -> {
+        return tx.execute(status -> {
             users.touchLastLogin(user.getId(), clock.instant());
             audit.recordAs(principal, AuditAction.LOGIN_SUCCESS, user.getCompanyId(), "USER", user.getId(), null);
-            return refreshTokens.issue(PrincipalType.STAFF, user.getId(), null, client.ip(), client.userAgent());
+            return newSession(user, principal, client);
         });
+    }
+
+    // Must run inside the caller's transaction.
+    LoginResponse newSession(User user, CurrentPrincipal principal, ClientInfo client) {
+        String refresh = refreshTokens.issue(PrincipalType.STAFF, user.getId(), null, client.ip(), client.userAgent());
         return new LoginResponse(jwtService.issueAccess(principal), accessTtlSeconds, toDto(user), refresh);
     }
 

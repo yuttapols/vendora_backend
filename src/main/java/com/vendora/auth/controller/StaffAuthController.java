@@ -1,11 +1,15 @@
 package com.vendora.auth.controller;
 
+import com.vendora.auth.dto.ChangePasswordRequest;
+import com.vendora.auth.dto.ForgotPasswordRequest;
 import com.vendora.auth.dto.LoginRequest;
 import com.vendora.auth.dto.LoginResponse;
 import com.vendora.auth.dto.MeResponse;
 import com.vendora.auth.dto.RefreshRequest;
+import com.vendora.auth.dto.ResetPasswordRequest;
 import com.vendora.auth.service.RefreshTokenService;
 import com.vendora.auth.service.StaffAuthService;
+import com.vendora.auth.service.StaffPasswordService;
 import com.vendora.auth.web.AuthCookieWriter;
 import com.vendora.common.ratelimit.RateLimitRule;
 import com.vendora.common.ratelimit.RateLimited;
@@ -33,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StaffAuthController {
 
     private final StaffAuthService authService;
+    private final StaffPasswordService passwords;
     private final RefreshTokenService refreshTokens;
     private final AuthCookieWriter cookies;
     private final ClientIpResolver clientIp;
@@ -40,11 +45,13 @@ public class StaffAuthController {
 
     public StaffAuthController(
             StaffAuthService authService,
+            StaffPasswordService passwords,
             RefreshTokenService refreshTokens,
             AuthCookieWriter cookies,
             ClientIpResolver clientIp,
             CookieRequestGuard cookieGuard) {
         this.authService = authService;
+        this.passwords = passwords;
         this.refreshTokens = refreshTokens;
         this.cookies = cookies;
         this.clientIp = clientIp;
@@ -90,6 +97,31 @@ public class StaffAuthController {
         authService.logout(fromBody != null ? fromBody : cookie, SecurityUtils.current());
         cookies.clear(response, PrincipalType.STAFF);
         return ApiResponse.success(null, MessageKey.of("success.loggedOut"));
+    }
+
+    @PostMapping("/change-password")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN','ADMIN_COMPANY','EMPLOYEE')")
+    public ApiResponse<LoginResponse> changePassword(
+            @Valid @RequestBody ChangePasswordRequest req, HttpServletRequest request, HttpServletResponse response) {
+        LoginResponse result = passwords.change(
+                SecurityUtils.current(), req.currentPassword(), req.newPassword(), clientIp.info(request));
+        return ApiResponse.success(
+                deliver(result, isNative(request), response), MessageKey.of("success.password.changed"));
+    }
+
+    @PostMapping("/forgot-password")
+    @PreAuthorize("permitAll()")
+    @RateLimited(value = RateLimitRule.FORGOT_PASSWORD, key = "#req.email()")
+    public ApiResponse<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
+        passwords.forgot(req.email());
+        return ApiResponse.success(null, MessageKey.of("success.email.sent"));
+    }
+
+    @PostMapping("/reset-password")
+    @PreAuthorize("permitAll()")
+    public ApiResponse<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
+        passwords.reset(req.token(), req.newPassword());
+        return ApiResponse.success(null, MessageKey.of("success.password.reset"));
     }
 
     @GetMapping("/me")

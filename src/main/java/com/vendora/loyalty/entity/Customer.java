@@ -39,7 +39,8 @@ public class Customer extends TenantScopedEntity {
     @Column(nullable = false, length = 20)
     private Status status = Status.ACTIVE;
 
-    @Column(name = "token_version", nullable = false)
+    // Changed only through TokenVersionCache.bump.
+    @Column(name = "token_version", nullable = false, updatable = false)
     private int tokenVersion;
 
     @Column(name = "last_login_at")

@@ -45,7 +45,8 @@ public class TokenVersionCache {
         return fromDb.orElse(UNKNOWN);
     }
 
-    public void bump(PrincipalType type, long id) {
+    // Returns the new version.
+    public int bump(PrincipalType type, long id) {
         String sql = switch (type) {
             case STAFF -> "UPDATE users SET token_version = token_version + 1 WHERE id = :id RETURNING token_version";
             case CUSTOMER ->
@@ -54,7 +55,7 @@ public class TokenVersionCache {
         Optional<Integer> next =
                 jdbc.sql(sql).param("id", id).query(Integer.class).optional();
         if (next.isEmpty()) {
-            return;
+            return UNKNOWN;
         }
         String key = key(type, id);
         log.info("Token version bumped for {} to {}", key, next.get());
@@ -68,6 +69,7 @@ public class TokenVersionCache {
         } else {
             write(key, next.get());
         }
+        return next.get();
     }
 
     private Optional<Integer> load(PrincipalType type, long id) {

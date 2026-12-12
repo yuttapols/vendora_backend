@@ -39,7 +39,8 @@ public class User extends BaseEntity {
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
 
-    @Column(name = "token_version", nullable = false)
+    // Changed only through TokenVersionCache.bump.
+    @Column(name = "token_version", nullable = false, updatable = false)
     private int tokenVersion;
 
     @Column(name = "last_login_at")

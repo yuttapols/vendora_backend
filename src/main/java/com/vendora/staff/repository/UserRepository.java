@@ -16,4 +16,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Modifying
     @Query("update User u set u.lastLoginAt = :now where u.id = :id")
     void touchLastLogin(Long id, Instant now);
+
+    @Modifying
+    @Query("update User u set u.passwordHash = :hash, u.updatedAt = :now where u.id = :id")
+    void updatePassword(Long id, String hash, Instant now);
 }
