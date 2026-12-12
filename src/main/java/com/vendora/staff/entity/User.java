@@ -48,6 +48,23 @@ public class User extends BaseEntity {
 
     protected User() {}
 
+    // Can sign in only after the email is verified.
+    public static User owner(long companyId, String email, String passwordHash, String fullName, String locale) {
+        User u = new User();
+        u.companyId = companyId;
+        u.email = email;
+        u.passwordHash = passwordHash;
+        u.fullName = fullName;
+        u.role = UserRole.ADMIN_COMPANY;
+        u.status = UserStatus.ACTIVE;
+        u.locale = locale;
+        return u;
+    }
+
+    public void markEmailVerified(Instant now) {
+        emailVerifiedAt = now;
+    }
+
     public Long getCompanyId() {
         return companyId;
     }

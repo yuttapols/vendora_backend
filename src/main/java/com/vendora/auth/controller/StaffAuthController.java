@@ -7,6 +7,8 @@ import com.vendora.auth.dto.LoginResponse;
 import com.vendora.auth.dto.MeResponse;
 import com.vendora.auth.dto.RefreshRequest;
 import com.vendora.auth.dto.ResetPasswordRequest;
+import com.vendora.auth.dto.VerifyEmailRequest;
+import com.vendora.auth.service.EmailVerificationService;
 import com.vendora.auth.service.RefreshTokenService;
 import com.vendora.auth.service.StaffAuthService;
 import com.vendora.auth.service.StaffPasswordService;
@@ -38,6 +40,7 @@ public class StaffAuthController {
 
     private final StaffAuthService authService;
     private final StaffPasswordService passwords;
+    private final EmailVerificationService verification;
     private final RefreshTokenService refreshTokens;
     private final AuthCookieWriter cookies;
     private final ClientIpResolver clientIp;
@@ -46,12 +49,14 @@ public class StaffAuthController {
     public StaffAuthController(
             StaffAuthService authService,
             StaffPasswordService passwords,
+            EmailVerificationService verification,
             RefreshTokenService refreshTokens,
             AuthCookieWriter cookies,
             ClientIpResolver clientIp,
             CookieRequestGuard cookieGuard) {
         this.authService = authService;
         this.passwords = passwords;
+        this.verification = verification;
         this.refreshTokens = refreshTokens;
         this.cookies = cookies;
         this.clientIp = clientIp;
@@ -122,6 +127,15 @@ public class StaffAuthController {
     public ApiResponse<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
         passwords.reset(req.token(), req.newPassword());
         return ApiResponse.success(null, MessageKey.of("success.password.reset"));
+    }
+
+    @PostMapping("/verify-email")
+    @PreAuthorize("permitAll()")
+    public ApiResponse<LoginResponse> verifyEmail(
+            @Valid @RequestBody VerifyEmailRequest req, HttpServletRequest request, HttpServletResponse response) {
+        LoginResponse result = verification.verify(req.token(), clientIp.info(request));
+        return ApiResponse.success(
+                deliver(result, isNative(request), response), MessageKey.of("success.email.verified"));
     }
 
     @GetMapping("/me")

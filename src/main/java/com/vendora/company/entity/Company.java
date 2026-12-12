@@ -114,6 +114,17 @@ public class Company extends BaseEntity {
 
     protected Company() {}
 
+    // BR-C10: the theme follows the shop type.
+    public static Company signUp(String slug, String name, ShopType shopType, String locale) {
+        Company c = new Company();
+        c.slug = slug;
+        c.name = name;
+        c.shopType = shopType;
+        c.defaultLocale = locale;
+        c.themePreset = shopType == ShopType.DINE_IN_TABLE ? ThemePreset.SUNSET : ThemePreset.VENDORA;
+        return c;
+    }
+
     public String getSlug() {
         return slug;
     }
