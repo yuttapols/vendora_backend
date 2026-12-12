@@ -79,7 +79,18 @@ public class DevSeedRunner implements ApplicationRunner {
             }
             seedShop(COFFEE, hash);
             seedShop(SOMTAM, hash);
+            seedCatalog(COFFEE.slug(), CatalogSeed.COFFEE);
+            seedCatalog(SOMTAM.slug(), CatalogSeed.SOMTAM);
         });
+    }
+
+    private void seedCatalog(String slug, java.util.List<CatalogSeed.Section> sections) {
+        jdbc.sql("SELECT id FROM companies WHERE slug = :slug")
+                .param("slug", slug)
+                .query(Long.class)
+                .optional()
+                .filter(companyId -> CatalogSeed.insertIfEmpty(jdbc, companyId, sections))
+                .ifPresent(companyId -> log.info("Dev seed: created catalog of {}", slug));
     }
 
     private void seedShop(Shop shop, String hash) {

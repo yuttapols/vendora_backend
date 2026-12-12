@@ -69,6 +69,7 @@ public enum ErrorCode {
     LAST_ADMIN("ER-001-012", HttpStatus.CONFLICT, "Action would leave the shop without an active ADMIN_COMPANY"),
     TENANT_MISMATCH(
             "ER-001-013", HttpStatus.FORBIDDEN, "Customer token belongs to a different shop than the one in the URL"),
+    PERMISSION_DENIED("ER-001-014", HttpStatus.FORBIDDEN, "Shop setting does not grant this permission to employees"),
     SLUG_TAKEN("ER-002-001", HttpStatus.CONFLICT, "Shop URL (slug) is already used by another shop"),
     SLUG_RESERVED("ER-002-002", HttpStatus.BAD_REQUEST, "Slug is a reserved word (admin, api, console, ...)"),
     SLUG_CHANGE_TOO_SOON("ER-002-003", HttpStatus.CONFLICT, "Slug was already changed within the last 30 days"),
@@ -93,6 +94,7 @@ public enum ErrorCode {
     INSUFFICIENT_STOCK("ER-003-006", HttpStatus.CONFLICT, "Requested quantity exceeds remaining stock"),
     STOCK_NOT_TRACKED(
             "ER-003-007", HttpStatus.CONFLICT, "Stock adjustment requested for a product without stock tracking"),
+    STOCK_OUT_OF_RANGE("ER-003-008", HttpStatus.CONFLICT, "Stock after adjustment would be below 0 or above 1,000,000"),
     ORDER_INVALID_STATUS("ER-004-001", HttpStatus.CONFLICT, "Action is not allowed in the order's current status"),
     ORDER_TOO_MANY_ITEMS("ER-004-002", HttpStatus.BAD_REQUEST, "Order contains more than 50 line items"),
     BILL_NOT_PAID("ER-004-003", HttpStatus.CONFLICT, "Action requires the bill to be paid first"),

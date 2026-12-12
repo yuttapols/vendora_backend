@@ -29,4 +29,12 @@ class ErrorCodeCatalogTest {
         assertThat(ErrorCode.ACCOUNT_LOCKED.code()).isEqualTo("ER-001-002");
         assertThat(ErrorCode.SLUG_TAKEN.code()).isEqualTo("ER-002-001");
     }
+
+    @Test
+    void iteration2Codes() {
+        assertThat(ErrorCode.valueOf("STOCK_OUT_OF_RANGE").code()).isEqualTo("ER-003-008");
+        assertThat(ErrorCode.valueOf("STOCK_OUT_OF_RANGE").httpStatus().value()).isEqualTo(409);
+        assertThat(ErrorCode.valueOf("PERMISSION_DENIED").code()).isEqualTo("ER-001-014");
+        assertThat(ErrorCode.valueOf("PERMISSION_DENIED").httpStatus().value()).isEqualTo(403);
+    }
 }
