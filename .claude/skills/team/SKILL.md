@@ -11,14 +11,16 @@ Session หลักคือ Project Manager (PM) เพราะ agent ย่�
 
 | เส้นทาง | ใช้กับ | ลำดับ |
 |---|---|---|
-| A งานใหม่ | ฟีเจอร์ | analyst → G0 → backend-lead ออกแบบ → database-engineer → G1 → senior-backend → backend-lead ตรวจ ∥ security → แก้ ≤ 3 รอบ → tester → commit |
-| B แก้ bug | พฤติกรรมผิด | debugger → senior-backend → backend-lead ตรวจ ∥ security → tester → commit |
-| C แก้เล็กน้อย | ข้อความ, config | senior-backend → backend-lead ตรวจ → tester → commit |
+| A งานใหม่ | ฟีเจอร์ | PM สรุปความต้องการจากผู้ใช้ → G0 → backend-lead ออกแบบ → database-engineer (ถ้าแตะตาราง) → G1 → senior-backend → backend-lead ตรวจ (∥ security ถ้าเป็นงานเสี่ยง) → แก้ ≤ 3 รอบ → commit |
+| B แก้ bug | พฤติกรรมผิด | senior-backend หาสาเหตุ เขียน test ที่ทำซ้ำ bug แล้วแก้ → backend-lead ตรวจ (∥ security ถ้าเป็นงานเสี่ยง) → commit |
+| C แก้เล็กน้อย | ข้อความ, config | senior-backend → backend-lead ตรวจ → commit |
 | S เฉพาะขั้น | "ตรวจ security ให้หน่อย" | ขั้นที่ระบุ ปัญหาที่พบเป็นงานใหม่ให้ผู้ใช้ตัดสิน |
 
-มีแค่ 2 ที่: local และ production ไม่มี UAT หรือ SIT tester ตรวจรับงานบน local และผู้ใช้เป็นคนตรวจรับขั้นสุดท้าย ส่วน devops ขึ้น production เมื่อผู้ใช้สั่งเท่านั้น (G6)
+มีแค่ 2 ที่: local และ production ไม่มี UAT หรือ SIT backend-lead รันเทสต์และลองโปรแกรมบน local แล้วผู้ใช้เป็นคนตรวจรับขั้นสุดท้าย ส่วน devops ขึ้น production เมื่อผู้ใช้สั่งเท่านั้น (G6)
 
 ไม่มี UX/UI เพราะ frontend เป็นงานของอีกคน
+
+ไม่มี analyst, debugger และ tester (ผู้ใช้ตัดออก 2026-12-12 เพราะเปลือง token) เรื่อง business ผู้ใช้ตัดสินเอง PM ห้ามเดา ให้รวมคำถามแล้วถามครั้งเดียว การลองฟอร์มใช้เทสต์อัตโนมัติในเบราว์เซอร์แทน agent
 
 ## งานแบบไหนใครต้องทำ
 
@@ -28,21 +30,21 @@ Session หลักคือ Project Manager (PM) เพราะ agent ย่�
 |---|---|
 | ตาราง migration index หรือ query ช้า | database-engineer |
 | API contract, module, error code ใหม่ | backend-lead |
-| เกณฑ์รับงานไม่ชัด | analyst |
-| พฤติกรรมผิดที่ยังไม่รู้สาเหตุ | debugger |
-| login สิทธิ์ ไฟล์อัปโหลด ข้อมูลลูกค้า | security |
+| กติกาธุรกิจหรือเกณฑ์รับงานไม่ชัด | ผู้ใช้ |
+| พฤติกรรมผิดที่ยังไม่รู้สาเหตุ | senior-backend |
+| login สิทธิ์ การเงิน ไฟล์อัปโหลด ข้อมูลข้ามร้าน และก่อนขึ้น production 1 รอบ (นอกจากนี้ไม่เรียก) | security |
 | Docker, Caddy, env, backup, production | devops |
 
 ## ด่าน
 
 | ด่าน | ผู้ผ่าน | เงื่อนไข |
 |---|---|---|
-| G0 | ผู้ใช้ | อนุมัติ spec |
+| G0 | ผู้ใช้ | อนุมัติความต้องการและกติกาธุรกิจ |
 | G1 | ผู้ใช้ | อนุมัติ design |
 | G2 | backend-lead | ตรวจ diff สุดท้ายก่อน commit: important = 0 |
-| G3 | tester | CI เต็มชุดผ่าน |
-| G4 | security | high และ critical = 0 |
-| G5 | tester | ผ่านเกณฑ์รับงานทุกข้อบน local |
+| G3 | backend-lead | CI เต็มชุดผ่าน |
+| G4 | security (เฉพาะงานเสี่ยง) | high และ critical = 0 |
+| G5 | backend-lead | ผ่านเกณฑ์รับงานทุกข้อบน local |
 | G6 | ผู้ใช้ | สั่งขึ้น production |
 
 ## วงจรของ PM ต่อหนึ่งงาน
@@ -50,8 +52,8 @@ Session หลักคือ Project Manager (PM) เพราะ agent ย่�
 1. อ่านกระดานงานและ `.team/` แล้วเลือกเส้นทาง
 2. แตกงาน: ผู้รับผิดชอบ เกณฑ์เสร็จ งานที่ต้องรอ
 3. เปิด agent ใหม่ทุกงาน ส่งที่อยู่ไฟล์ ไม่ส่งเนื้อหา ใช้ตัวเดิมได้เฉพาะรอบแก้ในงานเดียวกัน
-4. PM เขียน `git diff` ลง `.team/<งาน>/diff.patch` ให้ backend-lead ตรวจ ใช้ agent ใหม่ ไม่ใช่ตัวที่ออกแบบ ถ้า backend-lead, security หรือ tester เจอปัญหา ให้แจ้ง Lead: PM สั่ง `bug ROLE "ปัญหา"` แล้วเปิด backend-lead เขียน `fix-plan.md` จากนั้นสั่ง `assign N ROLE "สิ่งที่ต้องแก้"` และเปิด agent คนนั้นแก้ ผู้แก้โต้แย้งได้เป็นเอกสารพร้อมหลักฐาน แก้แล้วคนที่เจอต้องตรวจซ้ำ เกิน 3 รอบให้พักงานแล้วยกมือ
-5. Tester อยู่ท้ายสุดเสมอ เพื่อทดสอบโค้ดชุดที่จะ commit จริง
+4. PM เขียน `git diff` ลง `.team/<งาน>/diff.patch` ให้ backend-lead ตรวจ ใช้ agent ใหม่ ไม่ใช่ตัวที่ออกแบบ ถ้า backend-lead หรือ security เจอปัญหา ให้แจ้ง Lead: PM สั่ง `bug ROLE "ปัญหา"` แล้วเปิด backend-lead เขียน `fix-plan.md` จากนั้นสั่ง `assign N ROLE "สิ่งที่ต้องแก้"` และเปิด agent คนนั้นแก้ ผู้แก้โต้แย้งได้เป็นเอกสารพร้อมหลักฐาน แก้แล้วคนที่เจอต้องตรวจซ้ำ เกิน 3 รอบให้พักงานแล้วยกมือ
+5. backend-lead รันเทสต์เต็มชุดกับโค้ดชุดที่จะ commit จริงเป็นขั้นสุดท้ายเสมอ
 6. commit เอง: `type(scope): VDR-{nnn} subject` ไม่ต้องถาม เมื่อ G2, G3, G4 ผ่านครบ (เส้นทางที่ไม่มีขั้น security ให้ Leader ตรวจเรื่องความปลอดภัยใน G2 แทน G4) ให้ merge เข้า `main` ในเครื่องได้เลย (ผู้ใช้อนุญาตไว้ 2026-12-12) G5 ไม่ต้องรอก่อน merge แต่ต้องผ่านก่อนปิด Iteration ไม่รวม push และ production
 7. อัปเดตกระดานทุกครั้งที่ agent เริ่ม จบ หรือถูกส่งกลับ
 
@@ -69,9 +71,9 @@ PM เขียนคนเดียวด้วย `python3 .claude/skills/team
 - ตารางงานแบ่งเป็น Backend, Frontend และ DevOps ตอนเพิ่มงานด้วย `newtask` ให้ใส่ AREA (`backend`, `frontend`, `devops`) ต่อท้ายเสมอ
 - กระดานแบ่งตาม repo ฝั่ง frontend มี Frontend Leader (`frontend-lead`) และ Senior Frontend (`frontend`) เป็นงานของ session หน้าบ้าน ห้ามขึ้นสถานะว่ากำลังทำถ้าไม่มีใครทำจริง
 - เรื่องที่ต้องยืนยันในแชต สั่ง `chat N` ต่อจาก `help` การ์ดจะบอกให้ไปตอบในแชตแทนปุ่มตอบ
-- งาน frontend เป็นของอีกคน ทีมนี้ไม่มอบและไม่แก้ `serve.py` ดึงสถานะจาก git ใน `../vendora_frontend` ให้เอง (อ่านอย่างเดียว) ถ้าเปิดไฟล์ตรง ๆ ให้สั่ง `front`
+- งาน frontend เป็นของอีกคน ทีมนี้ไม่มอบและไม่แก้ สถานะที่ session หน้าบ้านลงไว้มาก่อน งานที่ยังไม่มีใครลงสถานะ `serve.py` ดูจาก git ใน `../vendora_frontend` ให้ (อ่านอย่างเดียว) ถ้าเปิดไฟล์ตรง ๆ ให้สั่ง `front`
 - สถานะตำแหน่ง: idle, working, passed, returned, blocked, locked สั่ง `passed` แล้วกระดานจะปลดงานออกจากมือและขึ้นว่า "ว่าง" คนนั้นเดินไปมุมพัก
-- สถานะงาน: wait, doing, done, blocked
+- สถานะงาน: wait, doing, review (ทำเสร็จแล้ว รอตรวจ), done, blocked
 
 ห้ามใส่รหัสผ่าน key email หรือข้อมูลลูกค้าลงกระดาน
 
