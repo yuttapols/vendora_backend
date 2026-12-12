@@ -15,6 +15,7 @@ public record VendoraProperties(
         @Valid @NotNull Links links,
         @Valid @NotNull Security security,
         @Valid @NotNull Storage storage,
+        @Valid @NotNull Mail mail,
         @Valid @NotNull Outbox outbox,
         @Valid @NotNull Cache cache) {
 
@@ -46,6 +47,8 @@ public record VendoraProperties(
             @Min(1) long logoMaxBytes,
             @Min(1) long productImageMaxBytes,
             @Min(1) long slipMaxBytes) {}
+
+    public record Mail(@NotBlank String from) {}
 
     public record Outbox(
             @NotNull Duration pollInterval,

@@ -1,0 +1,32 @@
+package com.vendora.common.notification;
+
+import com.vendora.common.config.VendoraProperties;
+import org.springframework.stereotype.Component;
+
+@Component
+public class EmailLinks {
+
+    private final String backoffice;
+    private final String storefront;
+
+    public EmailLinks(VendoraProperties props) {
+        this.backoffice = props.links().backofficeBase();
+        this.storefront = props.links().storefrontBase();
+    }
+
+    public String verifyEmail(String token) {
+        return backoffice + "/verify-email?token=" + token;
+    }
+
+    public String acceptInvite(String token) {
+        return backoffice + "/accept-invite?token=" + token;
+    }
+
+    public String resetStaffPassword(String token) {
+        return backoffice + "/reset-password?token=" + token;
+    }
+
+    public String resetCustomerPassword(String slug, String token) {
+        return storefront + "/s/" + slug + "/reset-password?token=" + token;
+    }
+}
