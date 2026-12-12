@@ -1,0 +1,61 @@
+# Changes on top of docker-compose.yml for one VPS with 3 GB RAM and 2 vCPU. COMPOSE_FILE in .env adds this file to
+# every docker compose command, so all scripts work the same on both machines. See PRODUCTION.md.
+# Memory limits: caddy 128 + api 1000 + storefront 320 + postgres 640 + redis 128 = 2216 MB. The rest is for Ubuntu.
+# The exact versions that were tested. A newer one is a change of this file, so it can be undone like any other.
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    # 0.0.0.0 on purpose: over IPv6 Docker hides the visitor's address, and all rate limits would count as one visitor.
+    ports: !override ["0.0.0.0:80:80", "0.0.0.0:443:443", "0.0.0.0:443:443/udp"]
+    environment:
+      CADDY_TLS: email ${ACME_EMAIL:?is empty in .env}
+      GOMEMLIMIT: 100MiB
+
+  api:
+    build: !reset null
+    pull_policy: never
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      VENDORA_ENV: prod
+      # Never send the SMTP password or a mail over a connection that is not encrypted.
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: "true"
+      DB_POOL_MAX: 10
+      # Heap, metaspace, code cache and direct memory together stay below the limit of the container.
+      JAVA_TOOL_OPTIONS: >-
+        -XX:+UseSerialGC -Xms256m -Xmx512m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=96m
+        -XX:MaxDirectMemorySize=32m -XX:+ExitOnOutOfMemoryError
+    tmpfs: !override ["/tmp:size=64m"]
+    healthcheck: { start_period: 180s }
+    deploy: { resources: { limits: { memory: 1000M } } }
+
+  storefront:
+    build: !reset null
+    pull_policy: never
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
+    deploy: { resources: { limits: { memory: 320M } } }
+
+  backoffice-assets:
+    build: !reset null
+    pull_policy: never
+    deploy: { resources: { limits: { memory: 64M } } }
+
+  postgres:
+    image: postgres:17.12-alpine
+    command: !override
+      - postgres
+      - -cconfig_file=/etc/postgresql/postgresql.conf
+      - -cmax_connections=30
+      - -cshared_buffers=160MB
+      - -ceffective_cache_size=512MB
+      - -cwork_mem=4MB
+      - -cautovacuum_max_workers=2
+    deploy: { resources: { limits: { memory: 640M } } }
+
+  redis:
+    image: redis:7.4.12-alpine
+    # Twice maxmemory: rewriting the append-only file can need a second copy for a moment.
+    command: ["sh", "-c", "exec redis-server /usr/local/etc/redis/redis.conf --requirepass \"$$REDIS_PASSWORD\" --maxmemory 64mb"]
+    deploy: { resources: { limits: { memory: 128M } } }
+
+  mailpit: !reset null

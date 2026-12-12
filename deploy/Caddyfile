@@ -1,6 +1,7 @@
-# doc 11 §4 for this machine. On a VPS: remove `local_certs`, add `email {$ACME_EMAIL}`.
+# doc 11 §4, for this machine and for production. docker-compose.prod.yml sets CADDY_TLS to `email ...`,
+# which means real certificates from Let's Encrypt.
 {
-	local_certs
+	{$CADDY_TLS:local_certs}
 }
 
 {$BASE_DOMAIN} {

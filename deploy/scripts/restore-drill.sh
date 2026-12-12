@@ -5,7 +5,7 @@ set -euo pipefail
 dump="${1:?usage: scripts/restore-drill.sh FILE}"
 [ -s "$dump" ] || { echo "$dump not found" >&2; exit 1; }
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-box="vendora-restore-drill-$$"
+box="vendora-restore-drill-test-$$"
 tmp="$(mktemp -d)"
 trap 'docker rm -fv "$box" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 case "$dump" in *.cms) "$root/deploy/scripts/decrypt-backup.sh" "$dump" "$tmp/dump"; dump="$tmp/dump" ;; esac

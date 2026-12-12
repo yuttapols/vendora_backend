@@ -4,6 +4,8 @@
 และอีเมลทุกฉบับไปที่ Mailpit ต้องมี repo `vendora_frontend` อยู่ข้าง `vendora_backend`
 (ถ้าอยู่ที่อื่น แก้ `WEB_SRC` ใน `.env`)
 
+**ขึ้น VPS จริง อ่าน [PRODUCTION.md](PRODUCTION.md)**
+
 ```bash
 deploy/scripts/up.sh        # ครั้งแรกสร้าง .env พร้อม secret แบบสุ่มให้ แล้ว build และรอจนทุกตัวพร้อม
 deploy/scripts/smoke.sh     # ตรวจว่าระบบที่รันอยู่ใช้ได้จริง
@@ -33,11 +35,14 @@ sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keyc
 |---|---|
 | `scripts/init-env.sh` | สร้าง `.env` และ `.env.api` ถ้ายังไม่มี ไม่แก้ไฟล์เดิม |
 | `scripts/backup.sh` | dump ฐานข้อมูลลง `backups/` และส่งสำเนาเข้ารหัสออกนอกเครื่องถ้าตั้ง `.env.backup` |
-| `scripts/restore.sh backups/<ไฟล์>` | แทนที่ฐานข้อมูลด้วย dump ไฟล์ที่เสียหรือว่างจะถูกปฏิเสธ และเก็บฐานข้อมูลเดิมไว้ให้ย้อนกลับได้ |
+| `scripts/restore.sh backups/<ไฟล์> [เลข]` | แทนที่ฐานข้อมูลด้วย dump ไฟล์ที่เสียหรือว่างจะถูกปฏิเสธ และเก็บฐานข้อมูลเดิมไว้ให้ย้อนกลับได้ |
 | `scripts/restore-drill.sh <ไฟล์>` | ซ้อมกู้ลงฐานข้อมูลชั่วคราว ไม่แตะของจริง |
 | `scripts/offsite.sh list` / `get <ไฟล์>` | ดูและดึงไฟล์ที่อยู่นอกเครื่อง |
 | `scripts/backup-key.sh <ที่เก็บกุญแจ>` | สร้างกุญแจเข้ารหัส ทำครั้งเดียวบนเครื่องตัวเอง |
 | `test/backup-test.sh` | ทดสอบทั้งหมดนี้กับ container ชั่วคราว |
+| `scripts/build-images.sh <เลข> <โดเมน>` | บน Mac: สร้าง image สำหรับ VPS แบบ x86 เก็บเป็นไฟล์เดียว |
+| `scripts/load-images.sh <ไฟล์>` / `scripts/deploy.sh <เลข>` | บน VPS: โหลด image แล้ว deploy ย้อนเองถ้าไม่ผ่าน |
+| `test/prod-test.sh` | ทดสอบชุด production และ `deploy.sh` บนเครื่องนี้ แยกจาก stack หลัก |
 | `scripts/reset.sh` | ลบ stack นี้พร้อมข้อมูลทั้งหมด ต้องพิมพ์ `yes` |
 
 ลบ volume แล้ว แต่เก็บ `.env` เดิมไว้ได้ ในทางกลับกันถ้าลบ `.env` แต่ volume ยังอยู่ API จะเข้าฐานข้อมูลไม่ได้
@@ -75,7 +80,8 @@ sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keyc
 `backups/sent.txt` จดว่าชุดไหนถึงปลายทางครบแล้ว
 
 **ขนาดสูงสุด 1 GB ต่อ dump** เกินนี้ `backup.sh` จะจบด้วย error และไม่ส่ง (dump ยังอยู่ใน `backups/`, `deploy.sh` จะหยุดด้วย)
-เพราะ openssl ถอดรหัสไฟล์เกินราว 2 GB ไม่ได้ และใช้ RAM ราว 5 เท่าของไฟล์ ก่อนถึงจุดนั้นต้องเปลี่ยนให้แบ่งไฟล์ก่อนเข้ารหัส
+เพราะ openssl ถอดรหัสไฟล์เกินราว 2 GB ไม่ได้ และใช้ RAM ราว 5 เท่าของไฟล์ `backup.sh` เริ่มเตือนที่ 70% ให้เปลี่ยนเป็นแบ่งไฟล์ก่อนเข้ารหัสก่อนถึงจุดนั้น
+ถ้าเกินไปแล้ว ไฟล์เก่าใน `backups/` จะไม่ถูกลบเองด้วย ต้องลบเองก่อนดิสก์เต็ม
 **ให้ถอดรหัสบนเครื่องตัวเองเสมอ** บน VPS RAM ไม่พอ และกุญแจไม่ควรไปอยู่ที่นั่น
 
 ซ้อมกู้เดือนละครั้งบนเครื่องตัวเอง (ต้องมี `.env.backup` และ Docker):
@@ -86,17 +92,20 @@ scripts/offsite.sh get daily/<ไฟล์>
 BACKUP_KEY=~/vendora-backup.key scripts/restore-drill.sh backups/offsite/<ไฟล์>
 ```
 
-VPS พังทั้งเครื่อง:
+VPS พังทั้งเครื่อง (**เปลี่ยน DNS เป็นขั้นเกือบท้าย** ไม่เช่นนั้นลูกค้าจะเข้าฐานข้อมูลที่ยังว่าง):
 
-1. ติดตั้งเครื่องใหม่ ใส่ `.env`, `.env.api`, `.env.backup` และ `backup-public.pem` เดิม รัน `up.sh` **แต่ยังไม่เปิด cron**
-   ไม่เช่นนั้นฐานข้อมูลที่ยังว่างจะกลายเป็นชุด daily และ weekly ของรอบนั้น
-2. บนเครื่องตัวเอง: `scripts/offsite.sh get daily/<ไฟล์>` แล้ว
+1. เตรียมเครื่องใหม่ตามข้อ 1 ของ `PRODUCTION.md` แล้วใส่ `.env`, `.env.api`, `.env.backup` และ `backup-public.pem` เดิม
+   ลบเลขหลัง `VENDORA_TAG=` ออก **ยังไม่เปิด cron** ไม่เช่นนั้นฐานข้อมูลว่างจะกลายเป็นชุด daily และ weekly ของรอบนั้น
+2. `scripts/load-images.sh` แล้ว `scripts/deploy.sh` ด้วยเวอร์ชันเดิม จะเตือนว่าไม่มีใบรับรองเพราะ DNS ยังไม่ชี้มา ซึ่งปกติ
+3. บนเครื่องตัวเอง: `scripts/offsite.sh get daily/<ไฟล์>` แล้ว
    `BACKUP_KEY=~/vendora-backup.key scripts/decrypt-backup.sh backups/offsite/<ไฟล์> backups/vendora.dump`
-3. ส่ง `backups/vendora.dump` ไปที่ `deploy/backups/` บน VPS แล้วรัน `scripts/restore.sh backups/vendora.dump`
-4. ตรวจว่าข้อมูลถูกต้อง แล้วลบ `backups/vendora.dump` **ทั้งสองเครื่อง** เพราะไม่ได้เข้ารหัส จากนั้นเปิด cron
+4. บน VPS: `mkdir -p backups` ส่ง `backups/vendora.dump` ไปที่ `deploy/backups/` แล้วรัน `scripts/restore.sh backups/vendora.dump`
+5. ดูว่าข้อมูลกลับมา เช่น `docker compose exec postgres psql -U postgres -d vendora -c 'SELECT count(*) FROM companies'`
+6. เปลี่ยน A record ไปที่ IP ใหม่ รอจน `dig +short โดเมน` ตอบ IP ใหม่ แล้ว `docker compose restart caddy` เพื่อขอใบรับรองทันที
+7. เปิดเว็บตรวจอีกครั้ง ลบ `backups/vendora.dump` **ทั้งสองเครื่อง** เพราะไม่ได้เข้ารหัส แล้วเปิด cron
 
-`restore.sh` เก็บฐานข้อมูลก่อนหน้าไว้ในชื่อ `vendora_before_restore_...` และพิมพ์คำสั่งย้อนกลับกับคำสั่งลบให้
-ลบเมื่อแน่ใจแล้ว เพราะใช้ดิสก์เท่าฐานข้อมูลเดิม
+`restore.sh` เก็บฐานข้อมูลก่อนหน้าไว้ในชื่อ `vendora_before_restore_...` และพิมพ์คำสั่งย้อนกลับกับคำสั่งลบให้ ทุกครั้งที่ restore
+หรือย้อนกลับจะเก็บเพิ่มอีกหนึ่งฐาน ให้ลบเมื่อแน่ใจแล้ว ดูรายชื่อด้วย `docker compose exec postgres psql -U postgres -l`
 
 ## ต่างจาก doc 11 ตรงไหน
 
@@ -104,4 +113,4 @@ VPS พังทั้งเครื่อง:
 - CSP ตั้งที่ Caddy และอนุญาตรูปจาก `res.cloudinary.com` ส่วนหน้าร้านส่ง CSP ของตัวเองที่มี nonce
 - รหัสผ่านที่หลาย service ใช้ร่วมกันอยู่ใน `.env` ที่เดียว
 - บน Mac ทุกคนที่เข้าจากเครื่องนี้มี IP เดียวกันคือ `172.28.0.1` rate limit จึงนับรวมกัน บน VPS Linux จะเห็น IP จริง
-- ยังไม่มี Let's Encrypt, Uptime Kuma และยังไม่ได้ต่อที่เก็บ backup จริง ต้องได้รับอนุมัติแยกก่อน
+- ยังไม่มี Uptime Kuma และยังไม่ได้ต่อที่เก็บ backup จริง ส่วน Let's Encrypt เตรียมไว้ใน `docker-compose.prod.yml` แต่ยังไม่เคยใช้จริง
