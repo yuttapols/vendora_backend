@@ -13,11 +13,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 class SchemaMigrationTest extends AbstractIntegrationTest {
 
     @Test
-    void v1_createsAll25Tables() {
+    void v1_createsAll25TablesPlusMessageCatalog() {
         Integer count = jdbc.sql("""
                         SELECT count(*) FROM information_schema.tables
                         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-                          AND table_name <> 'flyway_schema_history'
+                          AND table_name NOT IN ('flyway_schema_history', 'app_messages')
                         """).query(Integer.class).single();
         assertThat(count).isEqualTo(25);
     }

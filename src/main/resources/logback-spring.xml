@@ -22,6 +22,8 @@
                 <includeMdcKeyName>requestId</includeMdcKeyName>
                 <includeMdcKeyName>companyId</includeMdcKeyName>
                 <includeMdcKeyName>userId</includeMdcKeyName>
+                <includeMdcKeyName>client</includeMdcKeyName>
+                <includeMdcKeyName>clientVersion</includeMdcKeyName>
             </encoder>
         </appender>
         <appender name="JSON_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
@@ -37,6 +39,8 @@
                 <includeMdcKeyName>requestId</includeMdcKeyName>
                 <includeMdcKeyName>companyId</includeMdcKeyName>
                 <includeMdcKeyName>userId</includeMdcKeyName>
+                <includeMdcKeyName>client</includeMdcKeyName>
+                <includeMdcKeyName>clientVersion</includeMdcKeyName>
             </encoder>
         </appender>
         <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">

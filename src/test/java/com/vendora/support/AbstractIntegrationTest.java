@@ -61,7 +61,7 @@ public abstract class AbstractIntegrationTest {
         clock.setInstant(TestClockConfig.DEFAULT_NOW);
         List<String> tables = jdbc.sql("""
                         SELECT tablename FROM pg_tables
-                        WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'
+                        WHERE schemaname = 'public' AND tablename NOT IN ('flyway_schema_history', 'app_messages')
                         """).query(String.class).list();
         if (!tables.isEmpty()) {
             jdbc.sql("TRUNCATE " + String.join(", ", tables) + " RESTART IDENTITY CASCADE")
