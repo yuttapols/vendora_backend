@@ -33,7 +33,7 @@ sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keyc
 |---|---|
 | `scripts/init-env.sh` | สร้าง `.env` และ `.env.api` ถ้ายังไม่มี ไม่แก้ไฟล์เดิม |
 | `scripts/backup.sh` | dump ฐานข้อมูลลง `backups/` และส่งสำเนาเข้ารหัสออกนอกเครื่องถ้าตั้ง `.env.backup` |
-| `scripts/restore.sh backups/<ไฟล์>` | แทนที่ฐานข้อมูลด้วย dump ไฟล์ที่เสียจะไม่ทำให้ข้อมูลเดิมหาย |
+| `scripts/restore.sh backups/<ไฟล์>` | แทนที่ฐานข้อมูลด้วย dump ไฟล์ที่เสียหรือว่างจะถูกปฏิเสธ และเก็บฐานข้อมูลเดิมไว้ให้ย้อนกลับได้ |
 | `scripts/restore-drill.sh <ไฟล์>` | ซ้อมกู้ลงฐานข้อมูลชั่วคราว ไม่แตะของจริง |
 | `scripts/offsite.sh list` / `get <ไฟล์>` | ดูและดึงไฟล์ที่อยู่นอกเครื่อง |
 | `scripts/backup-key.sh <ที่เก็บกุญแจ>` | สร้างกุญแจเข้ารหัส ทำครั้งเดียวบนเครื่องตัวเอง |
@@ -49,13 +49,16 @@ sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keyc
 
 ตั้งค่าครั้งแรก:
 
-1. บนเครื่องตัวเอง: `scripts/backup-key.sh ~/vendora-backup.key` แล้วเก็บกุญแจกับ passphrase ไว้ 2 ที่
-   กุญแจนี้ห้ามอยู่บน VPS และถ้าหายจะเปิดสำเนานอกเครื่องไม่ได้
+1. บนเครื่องตัวเอง: `brew install openssl rclone` (openssl ที่มากับ macOS ใช้ไม่ได้) แล้ว `scripts/backup-key.sh ~/vendora-backup.key`
+   เก็บกุญแจกับ passphrase ไว้ 2 ที่ กุญแจนี้ห้ามอยู่บน VPS และถ้าหายจะเปิดสำเนานอกเครื่องไม่ได้
 2. คัดลอก `deploy/backup-public.pem` ไปที่ `deploy/` บน VPS
-3. บน VPS: `sudo apt install rclone` แล้วสร้าง `.env.backup` จาก `.env.backup.example`
-4. ที่ R2 ตั้ง bucket lock กับ lifecycle (ลบเมื่อครบอายุ) ตามตารางด้านล่าง สคริปต์ไม่ลบไฟล์นอกเครื่องเอง
-5. เก็บค่าใน `.env` และ `.env.api` ไว้ใน password manager เพราะไม่อยู่ใน backup
-6. `crontab -e` แล้วใส่:
+3. สร้างตัวเฝ้าที่อยู่นอก VPS ซึ่งส่งอีเมลเมื่อไม่มี ping เกิน 8 ชั่วโมง แล้วเก็บ URL ไว้ใส่ในข้อ 4
+4. บน VPS: `sudo apt install rclone` แล้ว `install -m 600 .env.backup.example .env.backup` และกรอกค่า
+5. ที่ R2 ตั้ง bucket lock กับ lifecycle (ลบเมื่อครบอายุ) ตามตารางด้านล่าง สคริปต์ไม่ลบไฟล์นอกเครื่องเอง
+   prefix ต้องมีโฟลเดอร์จาก `BACKUP_REMOTE` นำหน้า เช่น `r2:BUCKET/FOLDER` ใช้ `FOLDER/regular/`
+6. เก็บค่าใน `.env`, `.env.api` และ `.env.backup` ไว้ใน password manager เพราะไม่อยู่ใน backup
+7. รัน `scripts/backup.sh` บน VPS หนึ่งครั้ง แล้วดู `scripts/offsite.sh list` **จากเครื่องตัวเอง** ต้องเห็นไฟล์ครบ 3 ชุด
+8. `crontab -e` แล้วใส่:
 
 ```
 30 3,9,15,21 * * *  ~/vendora/deploy/scripts/backup.sh >> ~/vendora-backup.log 2>&1
@@ -68,6 +71,13 @@ sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keyc
 | `weekly/` ชุดแรกของสัปดาห์ | 56 วัน | - |
 | `labelled/` เช่นก่อน deploy | 30 วัน | `pre-deploy-*` 30 วัน ชื่ออื่นไม่ลบ |
 
+ถ้าชุด `daily/` หรือ `weekly/` ที่ส่งไว้เสีย รอบถัดไปจะส่งชุดใหม่โดยต่อเวลาไว้ท้ายชื่อ เพราะไฟล์เดิมถูกล็อก
+`backups/sent.txt` จดว่าชุดไหนถึงปลายทางครบแล้ว
+
+**ขนาดสูงสุด 1 GB ต่อ dump** เกินนี้ `backup.sh` จะจบด้วย error และไม่ส่ง (dump ยังอยู่ใน `backups/`, `deploy.sh` จะหยุดด้วย)
+เพราะ openssl ถอดรหัสไฟล์เกินราว 2 GB ไม่ได้ และใช้ RAM ราว 5 เท่าของไฟล์ ก่อนถึงจุดนั้นต้องเปลี่ยนให้แบ่งไฟล์ก่อนเข้ารหัส
+**ให้ถอดรหัสบนเครื่องตัวเองเสมอ** บน VPS RAM ไม่พอ และกุญแจไม่ควรไปอยู่ที่นั่น
+
 ซ้อมกู้เดือนละครั้งบนเครื่องตัวเอง (ต้องมี `.env.backup` และ Docker):
 
 ```bash
@@ -76,8 +86,17 @@ scripts/offsite.sh get daily/<ไฟล์>
 BACKUP_KEY=~/vendora-backup.key scripts/restore-drill.sh backups/offsite/<ไฟล์>
 ```
 
-VPS พังทั้งเครื่อง: ติดตั้งเครื่องใหม่ ใส่ `.env` และ `.env.api` เดิม รัน `up.sh` แล้วถอดรหัสบนเครื่องตัวเองด้วย
-`scripts/decrypt-backup.sh <ไฟล์>.cms vendora.dump` ส่ง `vendora.dump` ขึ้นไป และรัน `scripts/restore.sh`
+VPS พังทั้งเครื่อง:
+
+1. ติดตั้งเครื่องใหม่ ใส่ `.env`, `.env.api`, `.env.backup` และ `backup-public.pem` เดิม รัน `up.sh` **แต่ยังไม่เปิด cron**
+   ไม่เช่นนั้นฐานข้อมูลที่ยังว่างจะกลายเป็นชุด daily และ weekly ของรอบนั้น
+2. บนเครื่องตัวเอง: `scripts/offsite.sh get daily/<ไฟล์>` แล้ว
+   `BACKUP_KEY=~/vendora-backup.key scripts/decrypt-backup.sh backups/offsite/<ไฟล์> backups/vendora.dump`
+3. ส่ง `backups/vendora.dump` ไปที่ `deploy/backups/` บน VPS แล้วรัน `scripts/restore.sh backups/vendora.dump`
+4. ตรวจว่าข้อมูลถูกต้อง แล้วลบ `backups/vendora.dump` **ทั้งสองเครื่อง** เพราะไม่ได้เข้ารหัส จากนั้นเปิด cron
+
+`restore.sh` เก็บฐานข้อมูลก่อนหน้าไว้ในชื่อ `vendora_before_restore_...` และพิมพ์คำสั่งย้อนกลับกับคำสั่งลบให้
+ลบเมื่อแน่ใจแล้ว เพราะใช้ดิสก์เท่าฐานข้อมูลเดิม
 
 ## ต่างจาก doc 11 ตรงไหน
 

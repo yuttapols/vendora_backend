@@ -2,6 +2,8 @@
 # Creates the key pair for offsite backups. Run it on your own computer, never on the server.
 # Usage: backup-key.sh PRIVATE_KEY_FILE
 set -euo pipefail
+openssl version | grep -q '^OpenSSL [3-9]' ||
+  { echo "This needs OpenSSL 3 or newer, not the LibreSSL of macOS: brew install openssl, then a new terminal" >&2; exit 1; }
 key="${1:?usage: scripts/backup-key.sh ~/vendora-backup.key}"
 mkdir -p "$(dirname "$key")"
 key="$(cd "$(dirname "$key")" && pwd -P)/$(basename "$key")"
