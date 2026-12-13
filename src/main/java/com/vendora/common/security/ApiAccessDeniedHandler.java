@@ -1,6 +1,7 @@
 package com.vendora.common.security;
 
 import com.vendora.common.web.ApiErrorWriter;
+import com.vendora.common.web.LogPaths;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -25,7 +26,7 @@ public class ApiAccessDeniedHandler implements AccessDeniedHandler {
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException ex)
             throws IOException {
-        log.warn("Access denied on {} {}", request.getMethod(), request.getRequestURI());
+        log.warn("Access denied on {} {}", request.getMethod(), LogPaths.of(request));
         writer.writeSystem(response, HttpStatus.FORBIDDEN);
     }
 }

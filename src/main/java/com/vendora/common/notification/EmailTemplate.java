@@ -3,7 +3,8 @@ package com.vendora.common.notification;
 public enum EmailTemplate {
     VERIFY_EMAIL("verify-email"),
     INVITE("invite"),
-    RESET_PASSWORD("reset-password");
+    RESET_PASSWORD("reset-password"),
+    ORDER_PLACED("order-placed");
 
     private final String file;
 

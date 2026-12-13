@@ -28,4 +28,15 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     @Modifying
     @Query("update Customer c set c.passwordHash = :hash, c.updatedAt = :now where c.id = :id")
     void updatePassword(Long id, String hash, Instant now);
+
+    // The two below change nothing when the password was replaced after the caller checked it.
+    @Modifying
+    @Query("update Customer c set c.passwordHash = :hash, c.updatedAt = :now"
+            + " where c.id = :id and c.passwordHash = :checkedHash")
+    int replacePassword(Long id, String checkedHash, String hash, Instant now);
+
+    @Modifying
+    @Query("update Customer c set c.phone = :phone, c.updatedAt = :now"
+            + " where c.id = :id and c.passwordHash = :checkedHash")
+    int updatePhone(Long id, String checkedHash, String phone, Instant now);
 }

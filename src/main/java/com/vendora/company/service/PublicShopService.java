@@ -3,7 +3,6 @@ package com.vendora.company.service;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
 import com.vendora.common.tenant.CompanyStatus;
-import com.vendora.company.dto.PaymentSettingsDto;
 import com.vendora.company.dto.PublicShopDto;
 import com.vendora.company.entity.BusinessHour;
 import com.vendora.company.entity.Company;
@@ -12,8 +11,6 @@ import com.vendora.company.repository.BusinessHourRepository;
 import com.vendora.company.repository.CompanyRepository;
 import com.vendora.image.service.ImageService;
 import java.time.Clock;
-import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,17 +50,11 @@ public class PublicShopService {
             return dto(c, null, "SUSPENDED", null);
         }
         List<BusinessHour> week = hours.findByCompanyIdOrderByDayOfWeek(companyId);
-        return dto(c, week, closedReason(c, week), methods(settings.payment(companyId)));
-    }
-
-    // BR-C5.
-    private String closedReason(Company c, List<BusinessHour> week) {
-        if (c.isTemporarilyClosed()) {
-            return "TEMPORARILY_CLOSED";
-        }
-        return BusinessHoursEvaluator.isOpen(week, ZoneId.of(c.getTimezone()), clock.instant())
-                ? null
-                : "OUTSIDE_HOURS";
+        return dto(
+                c,
+                week,
+                ShopOpenState.closedReason(c, week, clock.instant()),
+                settings.payment(companyId).enabledMethods());
     }
 
     private PublicShopDto dto(Company c, List<BusinessHour> week, String closedReason, List<String> methods) {
@@ -83,19 +74,5 @@ public class PublicShopService {
                 Capabilities.of(c.getShopType(), c.isPointsEnabled()).stream()
                         .map(Enum::name)
                         .toList());
-    }
-
-    private static List<String> methods(PaymentSettingsDto payment) {
-        List<String> methods = new ArrayList<>();
-        if (payment.cashEnabled()) {
-            methods.add("CASH");
-        }
-        if (payment.promptpayEnabled()) {
-            methods.add("PROMPTPAY");
-        }
-        if (payment.bankTransferEnabled()) {
-            methods.add("BANK_TRANSFER");
-        }
-        return methods;
     }
 }

@@ -3,7 +3,9 @@ package com.vendora.common.error;
 import com.vendora.common.i18n.Messages;
 import com.vendora.common.response.ApiResponse;
 import com.vendora.common.web.BodySizeLimitFilter;
+import com.vendora.common.web.LogPaths;
 import com.vendora.common.web.RequestIdFilter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
@@ -15,6 +17,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -34,6 +37,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.util.DisconnectedClientHelper;
 
 // Single place that turns every exception into ApiResponse — nothing reaches Tomcat's error page.
 @RestControllerAdvice
@@ -53,9 +57,9 @@ public class GlobalExceptionHandler {
     ResponseEntity<ApiResponse<Object>> business(BusinessException ex, HttpServletRequest request) {
         ErrorCode code = ex.errorCode();
         if (code == ErrorCode.TENANT_MISMATCH) {
-            log.warn("Business error {} on {} {}", code.code(), request.getMethod(), request.getRequestURI());
+            log.warn("Business error {} on {} {}", code.code(), request.getMethod(), LogPaths.of(request));
         } else {
-            log.info("Business error {} on {} {}", code.code(), request.getMethod(), request.getRequestURI());
+            log.info("Business error {} on {} {}", code.code(), request.getMethod(), LogPaths.of(request));
         }
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(code.httpStatus());
         if (code == ErrorCode.RATE_LIMITED
@@ -63,7 +67,8 @@ public class GlobalExceptionHandler {
                 && details.get("retryAfterSeconds") != null) {
             builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(details.get("retryAfterSeconds")));
         }
-        return builder.body(error(code, ex.details(), ex.messageArgs()));
+        // Explicit type: a client of the event stream accepts only text/event-stream and would get a 406 instead.
+        return builder.contentType(MediaType.APPLICATION_JSON).body(error(code, ex.details(), ex.messageArgs()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -160,7 +165,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
     ResponseEntity<ApiResponse<Object>> forbidden(Exception ex, HttpServletRequest request) {
-        log.warn("Access denied on {} {}", request.getMethod(), request.getRequestURI());
+        log.warn("Access denied on {} {}", request.getMethod(), LogPaths.of(request));
         return system(HttpStatus.FORBIDDEN);
     }
 
@@ -187,18 +192,26 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ServiceUnavailableException.class)
     ResponseEntity<ApiResponse<Object>> unavailable(ServiceUnavailableException ex, HttpServletRequest request) {
-        log.error("Dependency down on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        log.error("Dependency down on {} {}: {}", request.getMethod(), LogPaths.of(request), ex.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "5")
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(systemBody(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiResponse<Object>> unexpected(Exception ex, HttpServletRequest request) {
-        log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);
+        // Normal end of an event stream, the only async response: nobody is left to answer. Not checked for other
+        // requests, where a reset connection can also be the database.
+        if (request.getDispatcherType() == DispatcherType.ASYNC
+                && DisconnectedClientHelper.isClientDisconnectedException(ex)) {
+            return null;
+        }
+        log.error("Unexpected error on {} {}", request.getMethod(), LogPaths.of(request), ex);
         String requestId = MDC.get(RequestIdFilter.MDC_REQUEST_ID);
         String message = messages.get("error.system.500", requestId);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.systemError(500, "Internal server error", message, requestId));
     }
 

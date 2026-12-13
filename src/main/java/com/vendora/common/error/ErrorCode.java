@@ -34,6 +34,8 @@ public enum ErrorCode {
             "ER-000-010",
             HttpStatus.SERVICE_UNAVAILABLE,
             "Image storage is not configured, unreachable, or returned an unexpected result; nothing was saved"),
+    IDEMPOTENCY_KEY_REUSED(
+            "ER-000-011", HttpStatus.CONFLICT, "Idempotency-Key was already used for a different request"),
     INVALID_CREDENTIALS(
             "ER-001-001",
             HttpStatus.UNAUTHORIZED,
@@ -110,6 +112,9 @@ public enum ErrorCode {
     TABLE_HAS_OPEN_BILL("ER-004-008", HttpStatus.CONFLICT, "Table already has an open bill"),
     TABLE_NAME_DUPLICATE("ER-004-009", HttpStatus.CONFLICT, "Another table in this shop has the same name"),
     TABLE_NOT_FOUND("ER-004-010", HttpStatus.NOT_FOUND, "QR token is unknown or the table was deleted/regenerated"),
+    BILL_LIMIT_REACHED(
+            "ER-004-011", HttpStatus.CONFLICT, "Order or bill would exceed the maximum rounds, line items or amount"),
+    TABLE_LIMIT_REACHED("ER-004-012", HttpStatus.CONFLICT, "Shop has reached the maximum number of tables"),
     PAYMENT_INVALID_STATUS(
             "ER-005-001", HttpStatus.CONFLICT, "Payment is not PENDING (already confirmed, rejected or voided)"),
     PAYMENT_ALREADY_ACTIVE("ER-005-002", HttpStatus.CONFLICT, "Bill already has a PENDING or PAID payment"),
@@ -119,6 +124,7 @@ public enum ErrorCode {
     INSUFFICIENT_POINTS("ER-005-006", HttpStatus.CONFLICT, "Customer's points balance is lower than requested"),
     POINTS_EXCEED_BILL("ER-005-007", HttpStatus.BAD_REQUEST, "Redeemed points would exceed the bill total"),
     POINTS_ALREADY_REDEEMED("ER-005-008", HttpStatus.CONFLICT, "Points were already redeemed on this bill"),
+    NOTHING_TO_PAY("ER-005-009", HttpStatus.CONFLICT, "Bill total is zero, so there is nothing to pay"),
     REPORT_RANGE_TOO_LARGE(
             "ER-006-001",
             HttpStatus.BAD_REQUEST,

@@ -1,5 +1,6 @@
 package com.vendora.common.security;
 
+import com.vendora.common.web.LogPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,8 +56,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         } catch (AuthenticationException e) {
             SecurityContextHolder.clearContext();
             request.setAttribute(TOKEN_ERROR_ATTR, e);
-            log.info(
-                    "Rejected bearer token on {} {}: {}", request.getMethod(), request.getRequestURI(), e.getMessage());
+            log.info("Rejected bearer token on {} {}: {}", request.getMethod(), LogPaths.of(request), e.getMessage());
         }
         try {
             chain.doFilter(request, response);

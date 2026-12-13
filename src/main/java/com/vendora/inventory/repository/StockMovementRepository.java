@@ -1,5 +1,6 @@
 package com.vendora.inventory.repository;
 
+import com.vendora.common.response.TimeCursor;
 import com.vendora.inventory.dto.MovementFilter;
 import com.vendora.inventory.dto.StockMovementDto;
 import com.vendora.inventory.dto.StockMovementDto.Actor;
@@ -7,6 +8,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,20 +20,27 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class StockMovementRepository {
 
-    public record Cursor(Instant createdAt, long id) {}
-
     private final JdbcClient jdbc;
 
     public StockMovementRepository(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 
+    // orderId is set for ORDER_ACCEPTED and ORDER_CANCELLED only, and userId is null for system changes.
     public long insert(
-            long cid, long productId, int change, int after, String reason, String note, Long userId, Instant at) {
+            long cid,
+            long productId,
+            int change,
+            int after,
+            String reason,
+            Long orderId,
+            String note,
+            Long userId,
+            Instant at) {
         return jdbc.sql("""
-                        INSERT INTO stock_movements (company_id, product_id, qty_change, qty_after, reason, note,
+                        INSERT INTO stock_movements (company_id, product_id, qty_change, qty_after, reason, order_id, note,
                                                      created_by_user_id, created_at)
-                        VALUES (:cid, :pid, :change, :after, :reason, :note, :userId, :at)
+                        VALUES (:cid, :pid, :change, :after, :reason, :orderId, :note, :userId, :at)
                         RETURNING id
                         """)
                 .param("cid", cid)
@@ -39,6 +48,7 @@ public class StockMovementRepository {
                 .param("change", change)
                 .param("after", after)
                 .param("reason", reason)
+                .param("orderId", orderId, Types.BIGINT)
                 .param("note", note, Types.VARCHAR)
                 .param("userId", userId, Types.BIGINT)
                 .param("at", at.atOffset(ZoneOffset.UTC))
@@ -46,8 +56,28 @@ public class StockMovementRepository {
                 .single();
     }
 
+    public record Taken(long productId, long orderId, int quantity) {}
+
+    // What the orders really took and have not given back yet. The order lines may say something else: stock tracking
+    // can be switched on or off between accepting and cancelling. Sorted by product, the order in which stock is
+    // locked.
+    public List<Taken> takenByOrders(long cid, Collection<Long> orderIds) {
+        return jdbc.sql("""
+                        SELECT product_id, order_id, -SUM(qty_change) AS qty
+                          FROM stock_movements
+                         WHERE company_id = :cid AND order_id = ANY(CAST(:orderIds AS bigint[]))
+                         GROUP BY product_id, order_id
+                        HAVING SUM(qty_change) < 0
+                         ORDER BY product_id, order_id
+                        """)
+                .param("cid", cid)
+                .param("orderIds", orderIds.toArray(Long[]::new))
+                .query((rs, n) -> new Taken(rs.getLong("product_id"), rs.getLong("order_id"), rs.getInt("qty")))
+                .list();
+    }
+
     // Newest first; asks for one row more than limit so the caller knows whether a next page exists.
-    public List<StockMovementDto> page(long cid, MovementFilter f, Cursor after, int limit) {
+    public List<StockMovementDto> page(long cid, MovementFilter f, TimeCursor after, int limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT m.id, m.product_id, p.name AS product_name, m.qty_change, m.qty_after, m.reason, m.note,
                        m.order_id, m.created_by_user_id, u.full_name, m.created_at
@@ -76,7 +106,7 @@ public class StockMovementRepository {
         }
         if (after != null) {
             sql.append(" AND (m.created_at, m.id) < (:cursorAt, :cursorId)");
-            params.put("cursorAt", after.createdAt().atOffset(ZoneOffset.UTC));
+            params.put("cursorAt", after.at().atOffset(ZoneOffset.UTC));
             params.put("cursorId", after.id());
         }
         sql.append(" ORDER BY m.created_at DESC, m.id DESC LIMIT :limit");

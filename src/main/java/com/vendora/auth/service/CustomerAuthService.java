@@ -29,8 +29,10 @@ import com.vendora.loyalty.service.CustomerAccountService;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -202,11 +204,56 @@ public class CustomerAuthService {
             revoker.revokeAll(PrincipalType.CUSTOMER, found.id());
             return found;
         });
-        for (String identifier : new String[] {account.phone(), account.email()}) {
-            if (identifier != null) {
-                attempts.reset(lockKey(companyId, identifier));
-            }
+        lockKeys(account).forEach(attempts::reset);
+    }
+
+    // Keeps the sessions: the phone is only a name to log in with.
+    public CustomerMeDto changePhone(CurrentPrincipal principal, String phone, String password, ClientInfo client) {
+        CustomerAccount account = requirePassword(principal, password, client);
+        if (!phone.equals(account.phone())) {
+            tx.executeWithoutResult(status -> {
+                customers.changePhone(account.id(), account.passwordHash(), phone);
+                audit.recordAs(
+                        principal,
+                        AuditAction.CUSTOMER_PHONE_CHANGED,
+                        account.companyId(),
+                        "CUSTOMER",
+                        account.id(),
+                        null);
+            });
         }
+        return me(principal);
+    }
+
+    public CustomerLoginResponse changePassword(
+            CurrentPrincipal principal, String current, String next, ClientInfo client) {
+        CustomerAccount account = requirePassword(principal, current, client);
+        policy.validate(next, account.email());
+        String hash = passwordEncoder.encode(next);
+        return tx.execute(status -> {
+            customers.replacePassword(account.id(), account.passwordHash(), hash);
+            audit.recordAs(
+                    principal, AuditAction.PASSWORD_CHANGED, account.companyId(), "CUSTOMER", account.id(), null);
+            int version = revoker.revokeAll(PrincipalType.CUSTOMER, account.id());
+            CurrentPrincipal renewed = new CurrentPrincipal(
+                    principal.type(), principal.id(), principal.role(), principal.companyId(), version);
+            return newSession(account, renewed, client);
+        });
+    }
+
+    // Wrong passwords count towards the login lock, so a stolen session cannot guess forever.
+    private CustomerAccount requirePassword(CurrentPrincipal principal, String password, ClientInfo client) {
+        CustomerAccount account =
+                customers.findById(principal.id()).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        List<String> keys = lockKeys(account);
+        keys.forEach(key -> attempts.checkNotLocked(key, client.ip()));
+        if (!passwordEncoder.matches(password, account.passwordHash())) {
+            // One key only: each call also counts once for the address.
+            attempts.recordFailure(keys.getFirst(), client.ip());
+            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_WRONG);
+        }
+        keys.forEach(attempts::reset);
+        return account;
     }
 
     public CustomerMeDto me(CurrentPrincipal principal) {
@@ -218,9 +265,20 @@ public class CustomerAuthService {
     }
 
     private CustomerLoginResponse newSession(CustomerAccount account, ClientInfo client) {
-        CurrentPrincipal principal = CustomerPrincipalLoader.principalOf(account);
+        return newSession(account, CustomerPrincipalLoader.principalOf(account), client);
+    }
+
+    private CustomerLoginResponse newSession(CustomerAccount account, CurrentPrincipal principal, ClientInfo client) {
         String refresh = refreshTokens.issue(principal, client.ip(), client.userAgent());
         return new CustomerLoginResponse(jwtService.issueAccess(principal), accessTtlSeconds, toMe(account), refresh);
+    }
+
+    // A member can log in with either, and each has its own count.
+    private static List<String> lockKeys(CustomerAccount account) {
+        return Stream.of(account.phone(), account.email())
+                .filter(Objects::nonNull)
+                .map(identifier -> lockKey(account.companyId(), identifier))
+                .toList();
     }
 
     // Separate from staff lockout keys: one phone may be a member of several shops.

@@ -1,0 +1,158 @@
+package com.vendora.ordering.service;
+
+import com.vendora.common.error.BusinessException;
+import com.vendora.common.error.ErrorCode;
+import com.vendora.common.error.InvalidFieldsException;
+import com.vendora.common.error.InvalidFieldsException.InvalidField;
+import com.vendora.common.i18n.SupportedLocales;
+import com.vendora.common.numbering.CounterService;
+import com.vendora.common.ratelimit.RateLimitRule;
+import com.vendora.common.ratelimit.RateLimitService;
+import com.vendora.common.realtime.BillEvent;
+import com.vendora.common.realtime.BillEvents;
+import com.vendora.common.security.TokenHasher;
+import com.vendora.company.service.Capability;
+import com.vendora.company.service.OrderingShop;
+import com.vendora.company.service.ShopOrderingService;
+import com.vendora.ordering.OrderLimits;
+import com.vendora.ordering.dto.QueueOrderRequest;
+import com.vendora.ordering.dto.QueueOrderResponse;
+import com.vendora.ordering.entity.Bill;
+import com.vendora.ordering.entity.Order;
+import com.vendora.ordering.model.OrderActor;
+import com.vendora.ordering.model.PricedOrder;
+import com.vendora.ordering.repository.BillRepository;
+import com.vendora.ordering.repository.OrderItemRepository;
+import com.vendora.ordering.repository.OrderQueries;
+import com.vendora.ordering.repository.OrderRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.i18n.LocaleContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// Type A: one order, one bill, one queue number, in one transaction. The steps follow design ITER3 §4.1; their
+// order is the lock order of the whole system, so do not move them.
+@Service
+public class QueueOrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(QueueOrderService.class);
+    private static final int MAX_GUEST_NAME = 40;
+
+    // created = false: the same request was sent before and this is the order it made.
+    public record Result(boolean created, QueueOrderResponse order) {}
+
+    private final ShopOrderingService shops;
+    private final OrderIdempotency idempotency;
+    private final OrderPricing pricing;
+    private final CounterService counters;
+    private final RateLimitService rateLimits;
+    private final BillRepository bills;
+    private final OrderRepository orders;
+    private final OrderItemRepository items;
+    private final OrderQueries queries;
+    private final OrderEmail email;
+    private final BillEvents events;
+    private final Clock clock;
+
+    public QueueOrderService(
+            ShopOrderingService shops,
+            OrderIdempotency idempotency,
+            OrderPricing pricing,
+            CounterService counters,
+            RateLimitService rateLimits,
+            BillRepository bills,
+            OrderRepository orders,
+            OrderItemRepository items,
+            OrderQueries queries,
+            OrderEmail email,
+            BillEvents events,
+            Clock clock) {
+        this.shops = shops;
+        this.idempotency = idempotency;
+        this.pricing = pricing;
+        this.counters = counters;
+        this.rateLimits = rateLimits;
+        this.bills = bills;
+        this.orders = orders;
+        this.items = items;
+        this.queries = queries;
+        this.email = email;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public Result place(long companyId, OrderActor actor, UUID idempotencyKey, QueueOrderRequest req) {
+        if (!actor.isCustomer() && req.guestName() == null) {
+            throw new InvalidFieldsException(List.of(InvalidField.required("guestName")));
+        }
+        Order.Idempotency request = idempotency.of(idempotencyKey, "QUEUE", req);
+        Order earlier = idempotency.findEarlier(companyId, request).orElse(null);
+        if (earlier != null) {
+            return new Result(
+                    false, response(earlier, bills.findById(earlier.getBillId()).orElseThrow()));
+        }
+        rateLimits.consume(RateLimitRule.ORDER_ACTOR_MINUTE, actor.rateLimitKey(companyId));
+        rateLimits.consume(RateLimitRule.ORDER_ACTOR_HOUR, actor.rateLimitKey(companyId));
+
+        OrderingShop shop = shops.require(companyId, Capability.QUEUE_ORDERING, true);
+        if (!shop.enabledMethods().contains(req.paymentMethod())) {
+            throw new BusinessException(ErrorCode.PAYMENT_METHOD_DISABLED);
+        }
+        PricedOrder priced = pricing.price(companyId, req.items());
+        OrderLimits.checkBill(1, priced.lines().size(), priced.subtotalSatang());
+        Order.Contact contact = new Order.Contact(guestName(companyId, actor, req), req.guestPhone(), req.guestEmail());
+
+        // Postgres keeps microseconds. The day of the queue number comes from the same instant as placed_at.
+        Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        LocalDate day = now.atZone(shop.zone()).toLocalDate();
+        int number = counters.next(companyId, CounterService.Scope.QUEUE, day.toString());
+        Bill bill = bills.save(
+                Bill.forQueue(TokenHasher.newPublicToken(), actor, req.paymentMethod(), priced.subtotalSatang(), now));
+        Order order = orders.save(Order.forQueue(
+                bill.getId(),
+                TokenHasher.newPublicToken(),
+                shop.queuePrefix() + "%03d".formatted(number),
+                day,
+                actor,
+                contact,
+                SupportedLocales.normalize(LocaleContextHolder.getLocale()).getLanguage(),
+                req.note(),
+                priced.subtotalSatang(),
+                now,
+                request));
+        items.insert(companyId, order.getId(), priced);
+        email.enqueue(shop, order, priced);
+        events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.ORDER_PLACED);
+        log.info("Order {} placed with {} lines", order.getId(), priced.lines().size());
+        return new Result(true, response(order, bill));
+    }
+
+    private static QueueOrderResponse response(Order order, Bill bill) {
+        return new QueueOrderResponse(
+                order.getPublicToken(),
+                bill.getPublicToken(),
+                order.getQueueNo(),
+                bill.getTotalSatang(),
+                bill.getPreferredPaymentMethod());
+    }
+
+    private String guestName(long companyId, OrderActor actor, QueueOrderRequest req) {
+        if (req.guestName() != null) {
+            return req.guestName();
+        }
+        String name = queries.memberName(companyId, actor.customerId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        // A member's name may be longer than the column.
+        return name.codePointCount(0, name.length()) <= MAX_GUEST_NAME
+                ? name
+                : name.substring(0, name.offsetByCodePoints(0, MAX_GUEST_NAME));
+    }
+}

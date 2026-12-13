@@ -10,7 +10,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.MultipartBodyBuilder;
 
-// Every /admin and /customer endpoint needs a row here; TenantIsolationTest fails when one is missing.
+// Every /admin and /customer endpoint, and every public one with a token in its path, needs a row here;
+// TenantIsolationTest fails when one is missing.
 final class TenantEndpointMatrix {
 
     enum Expect {
@@ -30,7 +31,17 @@ final class TenantEndpointMatrix {
 
     // Two shops with the same kind of data.
     record Shops(
-            long a, long b, long ownerA, long ownerB, long customerA, long categoryA, long categoryB, long productB) {}
+            long a,
+            long b,
+            long ownerA,
+            long ownerB,
+            long customerA,
+            long categoryA,
+            long categoryB,
+            long productB,
+            long tableB,
+            long billB,
+            long orderB) {}
 
     record Probe(
             HttpMethod method,
@@ -41,6 +52,9 @@ final class TenantEndpointMatrix {
             Caller caller) {}
 
     static final Map<String, Probe> ROWS = new TreeMap<>();
+
+    // Public endpoints where a token of shop B is sent under the slug of shop A; the value is the body, null = none.
+    static final Map<String, Object> TOKEN_ROWS = new TreeMap<>();
 
     static {
         selfScoped("GET", "/api/v1/admin/onboarding", null);
@@ -117,6 +131,44 @@ final class TenantEndpointMatrix {
                 new Object[] {s.productB()});
     }
 
+    static {
+        String tables = "/api/v1/admin/tables";
+        selfScoped("GET", tables, null);
+        selfScoped("GET", tables + "/qr-sheet", null);
+        selfScopedNoAudit("POST", tables, Map.of("name", "T1"));
+        selfScopedNoAudit("POST", tables + "/bulk", Map.of("prefix", "T", "count", 2));
+        notFound("PUT", tables + "/{id}", Map.of("name", "X"), s -> new Object[] {s.tableB()});
+        notFound("DELETE", tables + "/{id}", null, s -> new Object[] {s.tableB()});
+        notFound("POST", tables + "/{id}/regenerate-qr", null, s -> new Object[] {s.tableB()});
+        notFound("PATCH", tables + "/{id}/ordering", Map.of("enabled", false), s -> new Object[] {s.tableB()});
+        notFound("POST", tables + "/{id}/open-bill", null, s -> new Object[] {s.tableB()});
+
+        String orders = "/api/v1/admin/orders";
+        selfScoped("GET", orders, null);
+        notFound("GET", orders + "/{id}", null, s -> new Object[] {s.orderB()});
+        for (String action : List.of("accept", "ready", "complete", "serve")) {
+            notFound("POST", orders + "/{id}/" + action, Map.of("version", 0), s -> new Object[] {s.orderB()});
+        }
+        notFound("POST", orders + "/{id}/cancel", Map.of("version", 0, "reason", "X"), s -> new Object[] {s.orderB()});
+        notFound("POST", "/api/v1/admin/bills/{id}/void", Map.of("reason", "X"), s -> new Object[] {s.billB()});
+    }
+
+    static {
+        String shop = "/api/v1/public/shops/{slug}";
+        TOKEN_ROWS.put("GET " + shop + "/orders/{orderToken}", null);
+        TOKEN_ROWS.put("POST " + shop + "/orders/{orderToken}/cancel", null);
+        TOKEN_ROWS.put("GET " + shop + "/tables/{qrToken}", null);
+        TOKEN_ROWS.put(
+                "POST " + shop + "/tables/{qrToken}/orders",
+                Map.of("items", List.of(Map.of("productId", 1, "quantity", 1))));
+        TOKEN_ROWS.put("POST " + shop + "/tables/{qrToken}/request-bill", null);
+        TOKEN_ROWS.put("GET " + shop + "/bills/{billToken}", null);
+        TOKEN_ROWS.put("GET " + shop + "/bills/{billToken}/events", null);
+        TOKEN_ROWS.put("GET " + shop + "/bills/{billToken}/payment-instructions", null);
+        TOKEN_ROWS.put("POST " + shop + "/bills/{billToken}/payments", Map.of("method", "PROMPTPAY"));
+        TOKEN_ROWS.put("POST " + shop + "/bills/{billToken}/payments/{paymentId}/slip", logoUpload());
+    }
+
     // A member of shop A calls the customer API of shop B.
     static {
         String base = "/api/v1/customer/shops/{slug}";
@@ -131,6 +183,8 @@ final class TenantEndpointMatrix {
         customer("POST", base + "/reset-password", Map.of("token", "x", "newPassword", "Latte2026z"));
         customer("GET", base + "/me", null);
         customer("PATCH", base + "/me", Map.of("displayName", "Hacked", "locale", "en"));
+        customer("PUT", base + "/me/phone", Map.of("phone", "0833333333", "currentPassword", "Latte2026z"));
+        customer("POST", base + "/me/password", Map.of("currentPassword", "Latte2026z", "newPassword", "Mocha2026z"));
     }
 
     private TenantEndpointMatrix() {}
