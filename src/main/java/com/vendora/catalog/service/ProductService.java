@@ -40,6 +40,7 @@ public class ProductService {
     private final OptionGroupService optionGroups;
     private final ProductMapper mapper;
     private final MenuCache menu;
+    private final CatalogLimitGuard limits;
     private final ImageService images;
     private final Clock clock;
 
@@ -50,6 +51,7 @@ public class ProductService {
             OptionGroupService optionGroups,
             ProductMapper mapper,
             MenuCache menu,
+            CatalogLimitGuard limits,
             ImageService images,
             Clock clock) {
         this.products = products;
@@ -58,6 +60,7 @@ public class ProductService {
         this.optionGroups = optionGroups;
         this.mapper = mapper;
         this.menu = menu;
+        this.limits = limits;
         this.images = images;
         this.clock = clock;
     }
@@ -94,6 +97,12 @@ public class ProductService {
             OptionGroupService.validate(req.optionGroups(), "optionGroups");
         }
         requireLiveCategory(req.categoryId());
+        List<com.vendora.catalog.dto.OptionGroupRequest> groups =
+                req.optionGroups() == null ? List.of() : req.optionGroups();
+        limits.addProduct(
+                companyId,
+                groups.size(),
+                groups.stream().mapToInt(g -> g.options().size()).sum());
         Product product = products.saveAndFlush(Product.create(fields(req)));
         if (req.optionGroups() != null) {
             optionGroups.createFor(product.getId(), req.optionGroups());
@@ -135,6 +144,7 @@ public class ProductService {
         product.delete(clock.instant());
         Long image = product.changeImage(null);
         products.flush();
+        queries.deleteOptionGroupsOf(companyId, List.of(id), clock.instant());
         if (image != null) {
             images.releaseProductImages(companyId, List.of(image));
         }
@@ -164,6 +174,7 @@ public class ProductService {
             case "DELETE" -> {
                 List<Long> released = queries.imageIds(companyId, live);
                 int deleted = queries.deleteProducts(companyId, live, now);
+                queries.deleteOptionGroupsOf(companyId, live, now);
                 images.releaseProductImages(companyId, released);
                 yield deleted;
             }

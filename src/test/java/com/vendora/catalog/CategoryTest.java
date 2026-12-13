@@ -57,7 +57,7 @@ class CategoryTest extends CatalogTestSupport {
     void create_duplicateNameIgnoringCase_conflict_andMenuNotInvalidated() {
         category(shopA, "Coffee");
         expectError(call(HttpMethod.POST, ownerA, BASE, Map.of("name", "COFFEE")), 409, "ER-003-002");
-        assertThat(menuVersion(shopA)).isNull();
+        assertThat(menuVersion(shopA)).isEqualTo("0");
     }
 
     @Test
@@ -195,20 +195,6 @@ class CategoryTest extends CatalogTestSupport {
         Map<String, Object> nullIds = new HashMap<>();
         nullIds.put("ids", null);
         expectError(call(HttpMethod.PUT, ownerA, BASE + "/order", nullIds), 400, "ER-000-001");
-    }
-
-    // security-A L2: the list is capped before the service locks every category of the shop.
-    @Test
-    void order_moreThan200Ids_isValidationError() {
-        List<Long> ids = java.util.stream.LongStream.rangeClosed(1, 201).boxed().toList();
-        call(HttpMethod.PUT, ownerA, BASE + "/order", Map.of("ids", ids))
-                .expectStatus()
-                .isBadRequest()
-                .expectBody()
-                .jsonPath("$.errorCode")
-                .isEqualTo("ER-000-001")
-                .jsonPath("$.data.fieldErrors[0].field")
-                .isEqualTo("ids");
     }
 
     @Test

@@ -36,5 +36,8 @@ class ErrorCodeCatalogTest {
         assertThat(ErrorCode.valueOf("STOCK_OUT_OF_RANGE").httpStatus().value()).isEqualTo(409);
         assertThat(ErrorCode.valueOf("PERMISSION_DENIED").code()).isEqualTo("ER-001-014");
         assertThat(ErrorCode.valueOf("PERMISSION_DENIED").httpStatus().value()).isEqualTo(403);
+        assertThat(ErrorCode.valueOf("CATALOG_LIMIT_REACHED").code()).isEqualTo("ER-003-009");
+        assertThat(ErrorCode.valueOf("CATALOG_LIMIT_REACHED").httpStatus().value())
+                .isEqualTo(409);
     }
 }

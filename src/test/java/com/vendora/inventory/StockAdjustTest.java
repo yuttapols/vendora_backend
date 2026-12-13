@@ -126,7 +126,7 @@ class StockAdjustTest extends CatalogTestSupport {
                 .containsEntry("stockQty", 4)
                 .containsEntry("lowStock", true)
                 .containsEntry("soldOut", false);
-        assertThat(menuVersion(shopA)).isNull();
+        assertThat(menuVersion(shopA)).isEqualTo("0");
         Map<String, Object> out = data(post(ownerA, cake, adjust(-4, "count")));
         assertThat(out).containsEntry("stockQty", 0).containsEntry("soldOut", true);
         assertThat(menuVersion(shopA)).isEqualTo("1");

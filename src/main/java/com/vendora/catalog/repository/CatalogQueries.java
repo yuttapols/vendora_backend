@@ -27,6 +27,57 @@ public class CatalogQueries {
         this.jdbc = jdbc;
     }
 
+    // ---------------------------------------------------------------- per-shop limits (fix-plan-B §3, V12)
+
+    // Same key as the V12 triggers, held until the transaction ends: creates of one shop queue here instead of
+    // racing each other into the trigger.
+    public void lockCatalogLimits(long cid) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended('vendora.catalog_limits:' || :cid, 0))")
+                .param("cid", cid)
+                .query((rs, n) -> 1)
+                .list();
+    }
+
+    public record LiveCounts(long categories, long products, long groups, long options) {}
+
+    public LiveCounts liveCounts(long cid) {
+        return jdbc.sql("""
+                        SELECT (SELECT count(*) FROM categories WHERE company_id = :cid AND deleted_at IS NULL) AS c,
+                               (SELECT count(*) FROM products WHERE company_id = :cid AND deleted_at IS NULL) AS p,
+                               (SELECT count(*) FROM option_groups WHERE company_id = :cid AND deleted_at IS NULL) AS g,
+                               (SELECT count(*) FROM options WHERE company_id = :cid AND deleted_at IS NULL) AS o
+                        """)
+                .param("cid", cid)
+                .query((rs, n) -> new LiveCounts(rs.getLong("c"), rs.getLong("p"), rs.getLong("g"), rs.getLong("o")))
+                .single();
+    }
+
+    // Groups and options of deleted products are soft-deleted too, so they stop counting against the limits.
+    // The rows stay for past orders (C4).
+    public void deleteOptionGroupsOf(long cid, Collection<Long> productIds, Instant now) {
+        if (productIds.isEmpty()) {
+            return;
+        }
+        jdbc.sql("""
+                        UPDATE options o SET deleted_at = :now
+                          FROM option_groups g
+                         WHERE g.company_id = :cid AND g.product_id IN (:ids)
+                           AND o.company_id = g.company_id AND o.option_group_id = g.id AND o.deleted_at IS NULL
+                        """)
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .param("cid", cid)
+                .param("ids", productIds)
+                .update();
+        jdbc.sql("""
+                        UPDATE option_groups SET deleted_at = :now
+                         WHERE company_id = :cid AND product_id IN (:ids) AND deleted_at IS NULL
+                        """)
+                .param("now", now.atOffset(ZoneOffset.UTC))
+                .param("cid", cid)
+                .param("ids", productIds)
+                .update();
+    }
+
     // ---------------------------------------------------------------- categories
 
     public List<CategoryDto> categories(long cid) {

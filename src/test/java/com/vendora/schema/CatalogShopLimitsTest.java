@@ -111,16 +111,10 @@ class CatalogShopLimitsTest extends AbstractIntegrationTest {
                     jdbc.sql("""
                                     INSERT INTO options (company_id, option_group_id, name)
                                     SELECT company_id, option_group_id, 'new' FROM options
-                                    WHERE company_id = :cid AND option_group_id = :gid AND deleted_at IS NULL""")
-                            .param("cid", shop)
-                            .param("gid", group)
-                            .update();
+                                    WHERE company_id = :cid AND option_group_id = :gid AND deleted_at IS NULL""").param("cid", shop).param("gid", group).update();
                     jdbc.sql("""
                                     UPDATE options SET deleted_at = now()
-                                    WHERE company_id = :cid AND option_group_id = :gid AND name <> 'new'""")
-                            .param("cid", shop)
-                            .param("gid", group)
-                            .update();
+                                    WHERE company_id = :cid AND option_group_id = :gid AND name <> 'new'""").param("cid", shop).param("gid", group).update();
                 }))
                 .doesNotThrowAnyException();
         assertThat(live("options", shop)).isEqualTo(OPTIONS);
@@ -177,9 +171,7 @@ class CatalogShopLimitsTest extends AbstractIntegrationTest {
                     .listOfRows();
             return jdbc.sql("""
                             SELECT EXISTS (SELECT 1 FROM pg_locks
-                                WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid())""")
-                    .query(Boolean.class)
-                    .single();
+                                WHERE locktype = 'advisory' AND granted AND pid = pg_backend_pid())""").query(Boolean.class).single();
         });
         assertThat(taken).isTrue();
     }
@@ -220,9 +212,7 @@ class CatalogShopLimitsTest extends AbstractIntegrationTest {
     void messages_existInBothLocales() {
         List<String> locales = jdbc.sql("""
                         SELECT locale FROM app_messages WHERE message_key = 'error.CATALOG_LIMIT_REACHED'
-                        ORDER BY locale""")
-                .query(String.class)
-                .list();
+                        ORDER BY locale""").query(String.class).list();
         assertThat(locales).containsExactly("en", "th");
     }
 
@@ -234,38 +224,27 @@ class CatalogShopLimitsTest extends AbstractIntegrationTest {
         jdbc.sql("VACUUM ANALYZE options").update();
         String plan = tx.execute(s -> {
             jdbc.sql("SET LOCAL enable_seqscan = off").update();
-            return String.join("\n", jdbc.sql("""
-                            EXPLAIN SELECT count(*) FROM options WHERE company_id = :cid AND deleted_at IS NULL""")
-                    .param("cid", shop)
-                    .query(String.class)
-                    .list());
+            return String.join(
+                    "\n", jdbc.sql("""
+                            EXPLAIN SELECT count(*) FROM options WHERE company_id = :cid AND deleted_at IS NULL""").param("cid", shop).query(String.class).list());
         });
         assertThat(plan).contains("Index Only Scan using idx_options_group");
 
         // Replace the 30 options of 20 groups of one product: 600 inserts, then 600 soft deletes.
         long product = jdbc.sql("""
                         SELECT g.product_id FROM option_groups g WHERE g.company_id = :cid
-                        GROUP BY g.product_id ORDER BY g.product_id LIMIT 1""")
-                .param("cid", shop)
-                .query(Long.class)
-                .single();
+                        GROUP BY g.product_id ORDER BY g.product_id LIMIT 1""").param("cid", shop).query(Long.class).single();
         long start = System.nanoTime();
         tx.executeWithoutResult(s -> {
             jdbc.sql("""
                             INSERT INTO options (company_id, option_group_id, name)
                             SELECT o.company_id, o.option_group_id, 'n' FROM options o
                             JOIN option_groups g ON g.company_id = o.company_id AND g.id = o.option_group_id
-                            WHERE o.company_id = :cid AND g.product_id = :pid AND o.deleted_at IS NULL""")
-                    .param("cid", shop)
-                    .param("pid", product)
-                    .update();
+                            WHERE o.company_id = :cid AND g.product_id = :pid AND o.deleted_at IS NULL""").param("cid", shop).param("pid", product).update();
             jdbc.sql("""
                             UPDATE options SET deleted_at = now()
                             WHERE company_id = :cid AND name <> 'n' AND deleted_at IS NULL
-                              AND option_group_id IN (SELECT id FROM option_groups WHERE product_id = :pid)""")
-                    .param("cid", shop)
-                    .param("pid", product)
-                    .update();
+                              AND option_group_id IN (SELECT id FROM option_groups WHERE product_id = :pid)""").param("cid", shop).param("pid", product).update();
         });
         long millis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         System.out.println("T15 replace 600 options in a shop of 2400: " + millis + " ms");
@@ -286,7 +265,8 @@ class CatalogShopLimitsTest extends AbstractIntegrationTest {
         while (cause != null && !(cause instanceof org.postgresql.util.PSQLException)) {
             cause = cause.getCause();
         }
-        org.postgresql.util.ServerErrorMessage server = ((org.postgresql.util.PSQLException) cause).getServerErrorMessage();
+        org.postgresql.util.ServerErrorMessage server =
+                ((org.postgresql.util.PSQLException) cause).getServerErrorMessage();
         assertThat(server.getSQLState()).isEqualTo("23514");
         return server.getConstraint();
     }
@@ -377,11 +357,7 @@ class CatalogShopLimitsTest extends AbstractIntegrationTest {
     private void seedCategories(long cid, int n, String prefix) {
         jdbc.sql("""
                         INSERT INTO categories (company_id, name)
-                        SELECT :cid, :prefix || i FROM generate_series(1, :n) AS i""")
-                .param("cid", cid)
-                .param("prefix", prefix)
-                .param("n", n)
-                .update();
+                        SELECT :cid, :prefix || i FROM generate_series(1, :n) AS i""").param("cid", cid).param("prefix", prefix).param("n", n).update();
     }
 
     private void seedProducts(long cid, int n, String prefix) {
@@ -404,10 +380,7 @@ class CatalogShopLimitsTest extends AbstractIntegrationTest {
                             SELECT id, row_number() OVER (ORDER BY id) AS rn FROM products
                             WHERE company_id = :cid AND name LIKE 'gp%') p
                         CROSS JOIN generate_series(1, 20) AS k
-                        WHERE (p.rn - 1) * 20 + k <= :n""")
-                .param("cid", cid)
-                .param("n", n)
-                .update();
+                        WHERE (p.rn - 1) * 20 + k <= :n""").param("cid", cid).param("n", n).update();
     }
 
     // n options, 30 per group (the per-group limit), groups 20 per product.
@@ -420,9 +393,6 @@ class CatalogShopLimitsTest extends AbstractIntegrationTest {
                             SELECT id, row_number() OVER (ORDER BY id) AS rn FROM option_groups
                             WHERE company_id = :cid) g
                         CROSS JOIN generate_series(1, 30) AS k
-                        WHERE (g.rn - 1) * 30 + k <= :n""")
-                .param("cid", cid)
-                .param("n", n)
-                .update();
+                        WHERE (g.rn - 1) * 30 + k <= :n""").param("cid", cid).param("n", n).update();
     }
 }

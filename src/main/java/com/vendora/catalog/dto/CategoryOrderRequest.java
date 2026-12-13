@@ -11,5 +11,5 @@ public record CategoryOrderRequest(
         @Size(max = CategoryOrderRequest.MAX_IDS, message = "{validation.size}")
         List<@NotNull Long> ids) {
 
-    public static final int MAX_IDS = 200;
+    public static final int MAX_IDS = com.vendora.catalog.CatalogLimits.MAX_CATEGORIES;
 }

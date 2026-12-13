@@ -24,12 +24,19 @@ public class CategoryService {
     private final CategoryRepository categories;
     private final CatalogQueries queries;
     private final MenuCache menu;
+    private final CatalogLimitGuard limits;
     private final Clock clock;
 
-    public CategoryService(CategoryRepository categories, CatalogQueries queries, MenuCache menu, Clock clock) {
+    public CategoryService(
+            CategoryRepository categories,
+            CatalogQueries queries,
+            MenuCache menu,
+            CatalogLimitGuard limits,
+            Clock clock) {
         this.categories = categories;
         this.queries = queries;
         this.menu = menu;
+        this.limits = limits;
         this.clock = clock;
     }
 
@@ -41,6 +48,7 @@ public class CategoryService {
     // Two creates at the same moment may get the same sortOrder; id breaks the tie.
     public CategoryDto create(long companyId, CategoryRequest req) {
         boolean active = req.active() == null || req.active();
+        limits.addCategory(companyId);
         Category category = Category.create(req.name(), req.nameEn(), active, queries.nextCategorySort(companyId));
         categories.saveAndFlush(category);
         menu.invalidateAfterCommit(companyId);

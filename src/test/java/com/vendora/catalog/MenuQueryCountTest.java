@@ -89,6 +89,122 @@ class MenuQueryCountTest extends CatalogTestSupport {
         assertThat(queries.statements).as("counter sees request threads").isNotEmpty();
     }
 
+    // T13 over HTTP: 20 concurrent misses of one shop and locale run the 4 queries once and get the same menu.
+    @Test
+    void t13_concurrentMisses_buildOnce() throws Exception {
+        get().expectStatus().isOk();
+        redis.opsForValue().increment("c:" + shopA + ":menu:ver");
+        queries.reset();
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(20);
+        java.util.List<java.util.concurrent.Future<String>> bodies = new java.util.ArrayList<>();
+        try {
+            for (int i = 0; i < 20; i++) {
+                bodies.add(pool.submit(() -> {
+                    start.await();
+                    String body = get().expectStatus()
+                            .isOk()
+                            .expectBody(String.class)
+                            .returnResult()
+                            .getResponseBody();
+                    return body.substring(body.indexOf("\"data\""), body.indexOf("\"requestId\""));
+                }));
+            }
+            start.countDown();
+            java.util.Set<String> distinct = new java.util.HashSet<>();
+            for (var f : bodies) {
+                distinct.add(f.get());
+            }
+            assertThat(distinct).hasSize(1);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(queries.statements).as("queries for 20 concurrent misses").hasSizeLessThanOrEqualTo(4);
+    }
+
+    // T7 (fix-plan-B §2): the largest menu the limits allow, every text at full length in Thai, with images.
+    @Test
+    void t7_menuAtEveryLimit_fitsTheCacheLimit_andKeepsTheQueryBudget() {
+        seedFullShop(shopB);
+        for (String locale : java.util.List.of("th", "en")) {
+            String uri = "/api/v1/public/shops/shop-b/menu?locale=" + locale;
+            // Warms the slug and status caches (not part of the menu), then forces a miss.
+            http.get().uri(uri).exchange().expectStatus().isOk();
+            redis.opsForValue().increment("c:" + shopB + ":menu:ver");
+
+            queries.reset();
+            long started = System.nanoTime();
+            String body = http.get()
+                    .uri(uri)
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(String.class)
+                    .returnResult()
+                    .getResponseBody();
+            long buildMillis = (System.nanoTime() - started) / 1_000_000;
+            assertThat(queries.statements).as("miss " + locale).hasSizeLessThanOrEqualTo(4);
+
+            String cached = redis.opsForValue().get("c:" + shopB + ":menu:" + locale);
+            assertThat(cached).as("cached " + locale).isNotNull();
+            int bytes =
+                    cached.substring(cached.indexOf(':') + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            assertThat(bytes).isLessThanOrEqualTo(CatalogLimits.MENU_MAX_CACHE_BYTES);
+            assertThat(body).contains("t_product_400");
+
+            queries.reset();
+            started = System.nanoTime();
+            http.get().uri(uri).exchange().expectStatus().isOk();
+            long hitMillis = (System.nanoTime() - started) / 1_000_000;
+            assertThat(queries.statements).as("hit " + locale).isEmpty();
+            org.slf4j.LoggerFactory.getLogger(MenuQueryCountTest.class)
+                    .info(
+                            "T7 menu at limits locale={} bytes={} missMillis={} hitMillis={}",
+                            locale,
+                            bytes,
+                            buildMillis,
+                            hitMillis);
+        }
+    }
+
+    // 50 categories, 300 products, 1,000 groups, 3,000 options; names and descriptions at their maximum length
+    // in Thai (3 bytes per character in UTF-8), the same text as English so the en menu is as big.
+    private void seedFullShop(long shop) {
+        String c60 = "ก".repeat(60);
+        String c100 = "ข".repeat(100);
+        String c500 = "ค".repeat(500);
+        jdbc.sql("""
+                        INSERT INTO categories (company_id, name, name_en, sort_order)
+                        SELECT :cid, :n || g, :n || g, g FROM generate_series(1, 50) g""").param("cid", shop).param("n", c60.substring(2)).update();
+        jdbc.sql("""
+                        INSERT INTO products (company_id, category_id, name, name_en, description, description_en,
+                                              price_satang, sort_order)
+                        SELECT :cid, c.id, :name, :name, :desc, :desc, 10000000, g
+                          FROM generate_series(0, 299) g
+                          JOIN categories c ON c.company_id = :cid AND c.sort_order = g / 6 + 1""").param("cid", shop).param("name", c100).param("desc", c500).update();
+        jdbc.sql("""
+                        WITH p AS (SELECT id FROM products WHERE company_id = :cid),
+                             i AS (INSERT INTO images (company_id, kind, public_id, type, asset_folder, version, format,
+                                                       bytes, width, height, created_by_type)
+                                   SELECT :cid, 'PRODUCT', 'abcdefghijklmnopqrst' || p.id, 'upload',
+                                          'vendora/dev/public/' || :cid || '/products', 1765000000, 'jpg', 1, 1, 1, 'STAFF'
+                                     FROM p RETURNING id, public_id)
+                        UPDATE products SET image_id = i.id FROM i
+                         WHERE products.company_id = :cid AND i.public_id = 'abcdefghijklmnopqrst' || products.id""").param("cid", shop).update();
+        jdbc.sql("""
+                        INSERT INTO option_groups (company_id, product_id, name, name_en, min_select, max_select, sort_order)
+                        SELECT :cid, p.id, :n, :n, 1, 3, g
+                          FROM generate_series(1, 1000) g
+                          JOIN (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM products WHERE company_id = :cid) p
+                            ON p.rn = (g - 1) % 300 + 1""").param("cid", shop).param("n", c60).update();
+        jdbc.sql("""
+                        INSERT INTO options (company_id, option_group_id, name, name_en, price_delta_satang, sort_order)
+                        SELECT :cid, og.id, :n, :n, 10000000, o
+                          FROM generate_series(1, 3000) o
+                          JOIN (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM option_groups WHERE company_id = :cid) og
+                            ON og.rn = (o - 1) % 1000 + 1""").param("cid", shop).param("n", c60).update();
+    }
+
     private org.springframework.test.web.servlet.client.RestTestClient.ResponseSpec get() {
         return http.get().uri("/api/v1/public/shops/shop-a/menu?locale=th").exchange();
     }

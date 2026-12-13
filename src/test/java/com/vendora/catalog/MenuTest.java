@@ -14,6 +14,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -24,7 +25,8 @@ import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import tools.jackson.databind.json.JsonMapper;
 
-// Task 2.5: GET /public/shops/{slug}/menu with a versioned Redis cache (design §2.6, §5).
+// Task 2.5: GET /public/shops/{slug}/menu with a versioned Redis cache (design §2.6, §5, fix-plan-B §4).
+@org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 class MenuTest extends CatalogTestSupport {
 
     @Autowired
@@ -274,7 +276,7 @@ class MenuTest extends CatalogTestSupport {
                 .param("id", shopA)
                 .update();
         expectError(raw("shop-a", "?locale=th"), 404, "ER-002-005");
-        assertThat(redis.keys("c:" + shopA + ":menu:*:*")).isEmpty();
+        assertThat(redis.hasKey("c:" + shopA + ":menu:th")).isFalse();
 
         jdbc.sql("UPDATE companies SET is_published = TRUE, status = 'PENDING_VERIFICATION' WHERE id = :id")
                 .param("id", shopB)
@@ -323,8 +325,8 @@ class MenuTest extends CatalogTestSupport {
         assertThat(dataPart(a)).isEqualTo(dataPart(aAgain));
         assertThat(a).doesNotContain("SECRET-B").doesNotContain("\"id\":" + bProduct + ",");
         assertThat(b).contains("SECRET-B-PRODUCT").doesNotContain("ลาเต้");
-        assertThat(redis.keys("c:*:menu:*:th"))
-                .containsExactlyInAnyOrder("c:" + shopA + ":menu:0:th", "c:" + shopB + ":menu:0:th");
+        assertThat(redis.keys("c:*:menu:th"))
+                .containsExactlyInAnyOrder("c:" + shopA + ":menu:th", "c:" + shopB + ":menu:th");
     }
 
     // ---------------------------------------------------------------- cache
@@ -332,7 +334,7 @@ class MenuTest extends CatalogTestSupport {
     @Test
     void cache_isServedUntilTheVersionChanges_andHasTtl() {
         menu("shop-a", "?locale=th");
-        String key = "c:" + shopA + ":menu:0:th";
+        String key = "c:" + shopA + ":menu:th";
         assertThat(redis.getExpire(key)).isPositive().isLessThanOrEqualTo(600);
 
         // A change that skips the service is not seen: the cached copy is used.
@@ -458,7 +460,7 @@ class MenuTest extends CatalogTestSupport {
         assertThat(product(menu("shop-a", "?locale=th"), cheesecake)).containsEntry("soldOut", false);
     }
 
-    // design §5 / C7: a request that read the old rows while the catalog changed must not keep the old menu.
+    // T12, design §5 / C7: a request that read the old rows while the catalog changed must not keep the old menu.
     @Test
     void race_buildThatOverlapsAChange_doesNotLeaveStaleMenu() {
         MenuDto stale = menuCache.get(shopA, "th", () -> {
@@ -481,6 +483,8 @@ class MenuTest extends CatalogTestSupport {
             return old;
         });
         assertThat(stale.categories().getFirst().products().getFirst().name()).isEqualTo("ลาเต้");
+        // The slow build must not have written its old menu over the key the change just cleared.
+        assertThat(redis.hasKey("c:" + shopA + ":menu:th")).isFalse();
 
         assertThat(product(menu("shop-a", "?locale=th"), latte)).containsEntry("name", "ลาเต้ใหม่");
     }
@@ -503,8 +507,138 @@ class MenuTest extends CatalogTestSupport {
 
     @Test
     void brokenCacheEntry_isRebuilt() {
-        redis.opsForValue().set("c:" + shopA + ":menu:0:th", "{not json", java.time.Duration.ofMinutes(1));
+        menu("shop-a", "?locale=th");
+        String ver = redis.opsForValue().get("c:" + shopA + ":menu:ver");
+        redis.opsForValue().set("c:" + shopA + ":menu:th", ver + ":{not json", java.time.Duration.ofMinutes(1));
         assertThat(list(menu("shop-a", "?locale=th"), "categories")).hasSize(2);
+        assertThat(redis.opsForValue().get("c:" + shopA + ":menu:th")).startsWith(ver + ":{\"locale\"");
+    }
+
+    // ---------------------------------------------------------------- fix-plan-B §4 (security-B H1, L1)
+
+    // T8: rows beyond the limits (trigger bypassed) are cut at the limit, logged, and the menu still answers.
+    @Test
+    void t8_rowsBeyondLimits_areTruncated_andLogged(CapturedOutput output) {
+        new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(s -> {
+            jdbc.sql("SET LOCAL session_replication_role = replica").update();
+            jdbc.sql("""
+                            INSERT INTO products (company_id, category_id, name, price_satang, sort_order)
+                            SELECT :cid, :cat, 'bulk-' || g, 100, 10 FROM generate_series(1, 300) g""").param("cid", shopA).param("cat", cakes).update();
+            jdbc.sql("""
+                            INSERT INTO options (company_id, option_group_id, name, price_delta_satang, sort_order)
+                            SELECT :cid, :g, 'x' || o, 0, 2 FROM generate_series(1, 3000) o""").param("cid", shopA).param("g", sweetness).update();
+        });
+
+        Map<String, Object> menu = menu("shop-a", "?locale=th");
+
+        assertThat(productIds(menu)).hasSize(CatalogLimits.MAX_PRODUCTS);
+        assertThat(list(list(product(menu, latte), "optionGroups").getFirst(), "options"))
+                .hasSize(CatalogLimits.MAX_OPTIONS);
+        assertThat(output.getOut())
+                .contains("more than " + CatalogLimits.MAX_PRODUCTS + " products; truncated")
+                .contains("more than " + CatalogLimits.MAX_OPTIONS + " options; truncated");
+    }
+
+    // T9: a menu bigger than the cache limit is served but never written to Redis.
+    @Test
+    void t9_menuOverCacheLimit_isServedButNotCached(CapturedOutput output) {
+        MenuCache tiny = new MenuCache(redis, json, java.time.Duration.ofMinutes(10), 100);
+        MenuDto menu = tiny.get(shopA, "th", () -> menuService.build(shopA, "th"));
+        assertThat(menu.categories()).hasSize(2);
+        assertThat(redis.hasKey("c:" + shopA + ":menu:th")).isFalse();
+        assertThat(output.getOut()).contains("over cache limit 100; not cached");
+    }
+
+    // T10: one shop keeps at most 3 menu keys however often the catalog changes.
+    @Test
+    void t10_keysPerShopStayBounded() {
+        for (int i = 0; i < 50; i++) {
+            ok(call(
+                    HttpMethod.PATCH,
+                    employeeA,
+                    "/admin/catalog/products/" + mocha + "/availability",
+                    Map.of("available", i % 2 == 0)));
+            menu("shop-a", "?locale=th");
+            menu("shop-a", "?locale=en");
+        }
+        assertThat(redis.keys("c:" + shopA + ":menu:*"))
+                .containsExactlyInAnyOrder(
+                        "c:" + shopA + ":menu:ver", "c:" + shopA + ":menu:th", "c:" + shopA + ":menu:en");
+    }
+
+    // T11 (L1): when the version key is evicted the old cached menu is not served, and versions never go back.
+    @Test
+    void t11_evictedVersion_neverServesOldMenu_andVersionAlwaysHasTtl() {
+        menu("shop-a", "?locale=th");
+        long before = Long.parseLong(redis.opsForValue().get("c:" + shopA + ":menu:ver"));
+        jdbc.sql("UPDATE products SET price_satang = 7700 WHERE id = :id")
+                .param("id", latte)
+                .update();
+        redis.delete("c:" + shopA + ":menu:ver");
+
+        assertThat(product(menu("shop-a", "?locale=th"), latte)).containsEntry("priceSatang", 7700);
+        long after = Long.parseLong(redis.opsForValue().get("c:" + shopA + ":menu:ver"));
+        assertThat(after).isGreaterThan(before);
+        assertThat(redis.getExpire("c:" + shopA + ":menu:ver")).isPositive();
+
+        redis.delete("c:" + shopA + ":menu:ver");
+        ok(call(
+                HttpMethod.PATCH,
+                employeeA,
+                "/admin/catalog/products/" + mocha + "/availability",
+                Map.of("available", false)));
+        assertThat(Long.parseLong(redis.opsForValue().get("c:" + shopA + ":menu:ver")))
+                .isGreaterThan(after);
+        assertThat(redis.getExpire("c:" + shopA + ":menu:ver")).isPositive();
+        assertThat(redis.hasKey("c:" + shopA + ":menu:th")).isFalse();
+    }
+
+    // T13: concurrent misses share one build, including its failure; the next request builds again.
+    @Test
+    void t13_singleFlight_sharesOneBuild_andItsFailure() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger builds = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(20);
+        try {
+            List<java.util.concurrent.Future<Throwable>> results = new java.util.ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    try {
+                        menuCache.get(shopA, "th", () -> {
+                            builds.incrementAndGet();
+                            sleep(300);
+                            throw new com.vendora.common.error.BusinessException(
+                                    com.vendora.common.error.ErrorCode.SHOP_NOT_PUBLISHED);
+                        });
+                        return null;
+                    } catch (RuntimeException e) {
+                        return e;
+                    }
+                }));
+            }
+            start.countDown();
+            for (var f : results) {
+                assertThat(f.get())
+                        .isInstanceOf(com.vendora.common.error.BusinessException.class)
+                        .hasMessage("ER-002-005");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(builds).hasValue(1);
+        assertThat(menuCache
+                        .get(shopA, "th", () -> menuService.build(shopA, "th"))
+                        .categories())
+                .hasSize(2);
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Autowired

@@ -42,6 +42,7 @@ public class OptionGroupService {
     private final ProductOptionRepository options;
     private final ProductMapper mapper;
     private final MenuCache menu;
+    private final CatalogLimitGuard limits;
     private final EntityManager em;
     private final Clock clock;
 
@@ -51,6 +52,7 @@ public class OptionGroupService {
             ProductOptionRepository options,
             ProductMapper mapper,
             MenuCache menu,
+            CatalogLimitGuard limits,
             EntityManager em,
             Clock clock) {
         this.products = products;
@@ -58,6 +60,7 @@ public class OptionGroupService {
         this.options = options;
         this.mapper = mapper;
         this.menu = menu;
+        this.limits = limits;
         this.em = em;
         this.clock = clock;
     }
@@ -95,15 +98,16 @@ public class OptionGroupService {
         // Locks the product row and bumps its version now (checked against the version we read), so a second
         // admin waits here and then fails the version check above or the version update.
         em.lock(product, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        apply(productId, requested);
+        apply(companyId, productId, requested);
         products.flush();
         menu.invalidateAfterCommit(companyId);
         return mapper.toDto(product, of(companyId, productId));
     }
 
     // Groups sent with POST /products. The product was just created, so nothing exists to update.
+    // The caller (ProductService.create) has already checked the shop limits for these groups.
     void createFor(long productId, List<OptionGroupRequest> requested) {
-        apply(productId, requested);
+        apply(null, productId, requested);
         groups.flush();
     }
 
@@ -137,7 +141,8 @@ public class OptionGroupService {
 
     // An id must belong to this product (a group) or to the group it is listed under (an option); anything
     // else, including ids of another product or shop, is 404 like an id that does not exist.
-    private void apply(long productId, List<OptionGroupRequest> requested) {
+    // companyId null: a new product whose limits were checked by the caller.
+    private void apply(Long companyId, long productId, List<OptionGroupRequest> requested) {
         Map<Long, OptionGroup> existingGroups = groups.findLiveByProduct(productId).stream()
                 .collect(Collectors.toMap(OptionGroup::getId, Function.identity()));
         Map<Long, ProductOption> existingOptions = existingGroups.isEmpty()
@@ -154,6 +159,15 @@ public class OptionGroupService {
                     throw notFound();
                 }
             }
+        }
+        if (companyId != null) {
+            // After the 404 checks, before any write (fix-plan-B §3.1 order: 400, 404, 409, write).
+            limits.replaceOptions(
+                    companyId,
+                    existingGroups.size(),
+                    existingOptions.size(),
+                    requested.size(),
+                    requested.stream().mapToInt(g -> g.options().size()).sum());
         }
         Instant now = clock.instant();
         Set<Long> keptGroups = new HashSet<>();
