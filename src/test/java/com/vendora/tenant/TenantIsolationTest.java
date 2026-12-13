@@ -13,17 +13,23 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 class TenantIsolationTest extends AbstractIntegrationTest {
 
     static final String SECRET_OF_B = "ONLY-SHOP-B";
+    static final String QR_TOKEN_OF_B = "q".repeat(43);
+    static final String BILL_TOKEN_OF_B = "b".repeat(32);
+    static final String ORDER_TOKEN_OF_B = "o".repeat(32);
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -36,22 +42,78 @@ class TenantIsolationTest extends AbstractIntegrationTest {
         return TenantEndpointMatrix.ROWS.keySet();
     }
 
+    static Set<String> tokenRows() {
+        return TenantEndpointMatrix.TOKEN_ROWS.keySet();
+    }
+
     @Test
     void everyAdminAndCustomerEndpointIsInMatrix() {
-        Set<String> actual = new TreeSet<>();
+        assertThat(endpoints(p -> p.startsWith("/api/v1/admin/") || p.startsWith("/api/v1/customer/")))
+                .isNotEmpty()
+                .isEqualTo(rows());
+    }
+
+    @Test
+    void everyPublicEndpointWithTokenIsInMatrix() {
+        assertThat(endpoints(p -> p.startsWith("/api/v1/public/") && p.contains("Token}")))
+                .isNotEmpty()
+                .isEqualTo(tokenRows());
+    }
+
+    private Set<String> endpoints(Predicate<String> path) {
+        Set<String> found = new TreeSet<>();
         mappings.getHandlerMethods()
                 .forEach((info, handler) -> info.getPatternValues().stream()
-                        .filter(p -> p.startsWith("/api/v1/admin/") || p.startsWith("/api/v1/customer/"))
+                        .filter(path)
                         .filter(p -> !p.contains("__test"))
-                        .forEach(p -> info.getMethodsCondition().getMethods().forEach(m -> actual.add(m + " " + p))));
-        assertThat(actual).isNotEmpty().isEqualTo(rows());
+                        .forEach(p -> info.getMethodsCondition().getMethods().forEach(m -> found.add(m + " " + p))));
+        return found;
+    }
+
+    @ParameterizedTest
+    @MethodSource("tokenRows")
+    void tokenOfShopBisUnknownInShopA(String key) {
+        Shops shops = shops("DINE_IN_TABLE");
+        // Open for orders, so the only reason left for a 404 is the token.
+        jdbc.sql("UPDATE companies SET is_published = TRUE WHERE id = :a")
+                .param("a", shops.a())
+                .update();
+        jdbc.sql("UPDATE business_hours SET open_time = '00:00', close_time = '23:59:59' WHERE company_id = :a")
+                .param("a", shops.a())
+                .update();
+        Map<String, String> before = rowsOf(shops.b());
+        String[] methodAndPath = key.split(" ");
+        var request = http.method(HttpMethod.valueOf(methodAndPath[0]))
+                .uri(
+                        methodAndPath[1],
+                        Map.of(
+                                "slug", "shop-a",
+                                "qrToken", QR_TOKEN_OF_B,
+                                "billToken", BILL_TOKEN_OF_B,
+                                "orderToken", ORDER_TOKEN_OF_B,
+                                "paymentId", 1))
+                .header(HttpHeaders.ORIGIN, "https://vendora.test")
+                .header("X-Requested-With", "vendora")
+                .header("Idempotency-Key", UUID.randomUUID().toString());
+        Object payload = TenantEndpointMatrix.TOKEN_ROWS.get(key);
+        String body = (payload == null
+                        ? request.exchange()
+                        : request.body(payload).exchange())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(body).doesNotContain(SECRET_OF_B);
+        assertThat(rowsOf(shops.b())).as("rows of shop B").isEqualTo(before);
     }
 
     @ParameterizedTest
     @MethodSource("rows")
     void shopAcannotReachShopB(String key) {
         Probe probe = TenantEndpointMatrix.ROWS.get(key);
-        Shops shops = shops();
+        // Only a dine-in shop has tables; the others would answer "capability not enabled".
+        Shops shops = shops(probe.path().startsWith("/api/v1/admin/tables") ? "DINE_IN_TABLE" : "RETAIL_QUEUE");
         Map<String, String> before = rowsOf(shops.b());
         var request = http.method(probe.method())
                 .uri(probe.path(), probe.pathVars().apply(shops))
@@ -83,9 +145,9 @@ class TenantIsolationTest extends AbstractIntegrationTest {
         };
     }
 
-    private Shops shops() {
-        long a = shop("shop-a");
-        long b = shop("shop-b");
+    private Shops shops(String typeOfA) {
+        long a = shop("shop-a", typeOfA);
+        long b = shop("shop-b", "RETAIL_QUEUE");
         jdbc.sql("UPDATE companies SET is_published = FALSE WHERE id = :a")
                 .param("a", a)
                 .update();
@@ -112,6 +174,20 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 .param("pid", productB)
                 .param("s", SECRET_OF_B)
                 .update();
+        long tableB = insertId(
+                "INSERT INTO dining_tables (company_id, name, qr_token) VALUES (:cid, '" + SECRET_OF_B + "', '"
+                        + QR_TOKEN_OF_B + "') RETURNING id",
+                b);
+        long billB = insertId(
+                "INSERT INTO bills (company_id, public_token, bill_type, subtotal_satang, total_satang)"
+                        + " VALUES (:cid, '" + BILL_TOKEN_OF_B + "', 'QUEUE', 100, 100) RETURNING id",
+                b);
+        long orderB = insertId(
+                "INSERT INTO orders (company_id, bill_id, public_token, channel, queue_no, business_date, guest_name,"
+                        + " subtotal_satang) SELECT company_id, id, '" + ORDER_TOKEN_OF_B
+                        + "', 'QUEUE', 'A001', CURRENT_DATE, '" + SECRET_OF_B
+                        + "', 100 FROM bills WHERE company_id = :cid RETURNING id",
+                b);
         return new Shops(
                 a,
                 b,
@@ -120,15 +196,18 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 TestDataFactory.customer(jdbc, a, "0811111111"),
                 categoryA,
                 categoryB,
-                productB);
+                productB,
+                tableB,
+                billB,
+                orderB);
     }
 
     private long insertId(String sql, long companyId) {
         return jdbc.sql(sql).param("cid", companyId).query(Long.class).single();
     }
 
-    private long shop(String slug) {
-        long id = TestDataFactory.company(jdbc, slug, "RETAIL_QUEUE");
+    private long shop(String slug, String type) {
+        long id = TestDataFactory.company(jdbc, slug, type);
         TestDataFactory.shopDefaults(jdbc, id);
         return id;
     }
