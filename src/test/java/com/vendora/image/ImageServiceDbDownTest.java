@@ -41,7 +41,8 @@ class ImageServiceDbDownTest {
         when(orphans.insert(anyLong(), any(), any(), any()))
                 .thenThrow(new DataAccessResourceFailureException("orphan insert failed"));
         VendoraProperties props = mock(VendoraProperties.class);
-        when(props.images()).thenReturn(new VendoraProperties.Images("dev", "", 1000, 1000, 1000));
+        when(props.images())
+                .thenReturn(new VendoraProperties.Images("dev", "", 1000, 1000, 1000, "shop_product_custom"));
         service = new ImageService(
                 new ImageValidator(new ImageLimits(1000, 1000, 1000)),
                 storage,
@@ -62,6 +63,22 @@ class ImageServiceDbDownTest {
     void originalErrorIsKept_whenCleanupFailsToo() {
         storage.failDestroy = true;
         assertThatThrownBy(this::upload).hasMessage("save failed");
+    }
+
+    // design §8 Q13: the Cloudinary preset for products is configurable until the account is confirmed.
+    @Test
+    void productUpload_usesConfiguredPreset() {
+        assertThatThrownBy(() -> service.replaceProductImage(
+                        1,
+                        null,
+                        new MockMultipartFile("file", "x.jpg", "image/jpeg", TestImages.jpeg(200)),
+                        id -> null))
+                .hasMessage("save failed");
+        assertThat(storage.uploads).singleElement().satisfies(spec -> {
+            assertThat(spec.preset()).isEqualTo("shop_product_custom");
+            assertThat(spec.maxEdge()).isEqualTo(1600);
+            assertThat(spec.type()).isEqualTo("upload");
+        });
     }
 
     private void upload() {

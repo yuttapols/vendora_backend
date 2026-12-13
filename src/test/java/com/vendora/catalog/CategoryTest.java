@@ -197,6 +197,20 @@ class CategoryTest extends CatalogTestSupport {
         expectError(call(HttpMethod.PUT, ownerA, BASE + "/order", nullIds), 400, "ER-000-001");
     }
 
+    // security-A L2: the list is capped before the service locks every category of the shop.
+    @Test
+    void order_moreThan200Ids_isValidationError() {
+        List<Long> ids = java.util.stream.LongStream.rangeClosed(1, 201).boxed().toList();
+        call(HttpMethod.PUT, ownerA, BASE + "/order", Map.of("ids", ids))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.errorCode")
+                .isEqualTo("ER-000-001")
+                .jsonPath("$.data.fieldErrors[0].field")
+                .isEqualTo("ids");
+    }
+
     @Test
     void order_withIdOfOtherShop_notFound_andNothingChanges() {
         long a = category(shopA, "A");

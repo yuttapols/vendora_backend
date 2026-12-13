@@ -14,7 +14,8 @@ public enum RateLimitRule {
     // Keys below are passed by the service, not read from the request.
     INVITE_PER_SHOP(20, Duration.ofHours(1), Scope.SHOP),
     INVITE_PER_EMAIL(3, Duration.ofHours(1), Scope.EMAIL),
-    LOGO_UPLOAD(20, Duration.ofHours(1), Scope.SHOP);
+    LOGO_UPLOAD(20, Duration.ofHours(1), Scope.SHOP),
+    PRODUCT_IMAGE_UPLOAD(120, Duration.ofHours(1), Scope.SHOP);
 
     public enum Scope {
         IP,

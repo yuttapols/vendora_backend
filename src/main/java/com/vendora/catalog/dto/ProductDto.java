@@ -27,6 +27,30 @@ public record ProductDto(
         Instant updatedAt,
         List<OptionGroupDto> optionGroups) {
 
+    public ProductDto withImage(String imageUrl, String thumbnailUrl) {
+        return new ProductDto(
+                id,
+                categoryId,
+                name,
+                nameEn,
+                description,
+                descriptionEn,
+                sku,
+                priceSatang,
+                imageUrl,
+                thumbnailUrl,
+                available,
+                trackStock,
+                stockQty,
+                lowStockThreshold,
+                lowStock,
+                soldOut,
+                sortOrder,
+                version,
+                updatedAt,
+                optionGroups);
+    }
+
     public static boolean lowStock(boolean trackStock, int stockQty, int threshold) {
         return trackStock && stockQty <= threshold;
     }

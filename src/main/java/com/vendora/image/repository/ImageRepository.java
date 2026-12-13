@@ -3,6 +3,8 @@ package com.vendora.image.repository;
 import com.vendora.image.model.ImageKind;
 import com.vendora.image.model.ImageRef;
 import com.vendora.image.storage.UploadResult;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -52,6 +54,30 @@ public class ImageRepository {
                 .param("id", id)
                 .param("kind", kind.name())
                 .query(ImageRef.class)
+                .optional();
+    }
+
+    public List<ImageRef> findAll(long companyId, Collection<Long> ids, ImageKind kind) {
+        return jdbc.sql("""
+                        SELECT id, public_id, version, format FROM images
+                        WHERE company_id = :cid AND id IN (:ids) AND kind = :kind
+                        """)
+                .param("cid", companyId)
+                .param("ids", ids)
+                .param("kind", kind.name())
+                .query(ImageRef.class)
+                .list();
+    }
+
+    public Optional<Stored> delete(long companyId, long id, ImageKind kind) {
+        return jdbc.sql("""
+                        DELETE FROM images WHERE company_id = :cid AND id = :id AND kind = :kind
+                        RETURNING public_id, type
+                        """)
+                .param("cid", companyId)
+                .param("id", id)
+                .param("kind", kind.name())
+                .query(Stored.class)
                 .optional();
     }
 

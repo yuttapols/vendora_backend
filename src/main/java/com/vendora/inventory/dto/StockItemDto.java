@@ -1,6 +1,6 @@
 package com.vendora.inventory.dto;
 
-// thumbnailUrl stays null until product images are wired (task 2.4).
+// thumbnailUrl is the 400 px product image, or null.
 public record StockItemDto(
         long productId,
         String name,
@@ -11,4 +11,10 @@ public record StockItemDto(
         int stockQty,
         int lowStockThreshold,
         boolean lowStock,
-        boolean soldOut) {}
+        boolean soldOut) {
+
+    public StockItemDto withThumbnail(String url) {
+        return new StockItemDto(
+                productId, name, nameEn, categoryId, url, available, stockQty, lowStockThreshold, lowStock, soldOut);
+    }
+}

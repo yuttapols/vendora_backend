@@ -101,19 +101,23 @@ public class CatalogQueries {
 
     // ---------------------------------------------------------------- products
 
+    // A list row and the image it points at; the image id never leaves the server.
+    public record ProductRow(ProductDto dto, Long imageId) {}
+
     // orderBy is a fixed fragment chosen from a whitelist by the caller, never user text.
-    public List<ProductDto> products(long cid, ProductFilter filter, String orderBy, int limit, long offset) {
+    public List<ProductRow> products(long cid, ProductFilter filter, String orderBy, int limit, long offset) {
         Map<String, Object> params = new HashMap<>();
         String where = productWhere(cid, filter, params);
         params.put("limit", limit);
         params.put("offset", offset);
         return jdbc.sql("""
                         SELECT p.id, p.category_id, p.name, p.name_en, p.sku, p.price_satang, p.is_available,
-                               p.track_stock, p.stock_qty, p.low_stock_threshold, p.sort_order, p.version, p.updated_at
+                               p.track_stock, p.stock_qty, p.low_stock_threshold, p.sort_order, p.version, p.updated_at,
+                               p.image_id
                           FROM products p
                         """ + where + " ORDER BY " + orderBy + " LIMIT :limit OFFSET :offset")
                 .params(params)
-                .query((rs, n) -> summary(rs))
+                .query((rs, n) -> new ProductRow(summary(rs), rs.getObject("image_id", Long.class)))
                 .list();
     }
 
@@ -144,8 +148,21 @@ public class CatalogQueries {
         return bulkUpdate("category_id = :value", cid, ids, categoryId, now);
     }
 
+    // Images of rows already locked by lockLiveProducts, read before the delete clears them.
+    public List<Long> imageIds(long cid, Collection<Long> ids) {
+        return jdbc.sql("""
+                        SELECT image_id FROM products
+                         WHERE company_id = :cid AND id IN (:ids) AND image_id IS NOT NULL
+                        """)
+                .param("cid", cid)
+                .param("ids", ids)
+                .query(Long.class)
+                .list();
+    }
+
+    // Soft delete also lets go of the image (design §2.2 #11).
     public int deleteProducts(long cid, Collection<Long> ids, Instant now) {
-        return bulkUpdate("deleted_at = :value", cid, ids, now.atOffset(ZoneOffset.UTC), now);
+        return bulkUpdate("deleted_at = :value, image_id = NULL", cid, ids, now.atOffset(ZoneOffset.UTC), now);
     }
 
     private int bulkUpdate(String set, long cid, Collection<Long> ids, Object value, Instant now) {

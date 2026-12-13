@@ -135,6 +135,40 @@ class StockMovementsTest extends CatalogTestSupport {
         expectError(call(HttpMethod.GET, ownerA, BASE + "?from=yesterday", null), 400, "ER-000-002");
     }
 
+    // security-A L1: dates and cursors at the edge of java.time or timestamptz are a bad request, not a 500.
+    @Test
+    void extremeDatesAndCursors_areBadRequest() {
+        expectError(raw("?to=%2B999999999-12-31"), 400, "ER-000-001");
+        expectError(raw("?from=%2B300000-01-01"), 400, "ER-000-001");
+        expectError(call(HttpMethod.GET, ownerA, BASE + "?from=1899-12-31", null), 400, "ER-000-001");
+        expectError(
+                call(HttpMethod.GET, ownerA, BASE + "?cursor=" + cursor(Long.MIN_VALUE + ":1"), null),
+                400,
+                "ER-000-001");
+        expectError(
+                call(HttpMethod.GET, ownerA, BASE + "?cursor=" + cursor(Long.MAX_VALUE + ":1"), null),
+                400,
+                "ER-000-001");
+        expectError(
+                call(HttpMethod.GET, ownerA, BASE + "?cursor=" + cursor("1:99999999999999999999"), null),
+                400,
+                "ER-000-001");
+    }
+
+    // The "+" of an ISO year must reach the server as %2B, so the URI is sent as written.
+    private org.springframework.test.web.servlet.client.RestTestClient.ResponseSpec raw(String query) {
+        return http.get()
+                .uri(java.net.URI.create("http://localhost:" + port + "/api/v1" + BASE + query))
+                .header(org.springframework.http.HttpHeaders.AUTHORIZATION, "Bearer " + ownerA)
+                .exchange();
+    }
+
+    private static String cursor(String raw) {
+        return java.util.Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(raw.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
     @Test
     void productOfOtherShop_notFound_andOtherShopRowsNeverShow() {
         long ofB = trackedProduct(shopB, category(shopB, "B"), "Secret of B", 5);
