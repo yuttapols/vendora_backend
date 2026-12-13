@@ -55,7 +55,7 @@ public class TableOrderService {
     private final BillRepository bills;
     private final OrderRepository orders;
     private final OrderItemRepository items;
-    private final OrderViews views;
+    private final BillAccess billAccess;
     private final BillEvents events;
     private final Clock clock;
 
@@ -68,7 +68,7 @@ public class TableOrderService {
             BillRepository bills,
             OrderRepository orders,
             OrderItemRepository items,
-            OrderViews views,
+            BillAccess billAccess,
             BillEvents events,
             Clock clock) {
         this.shops = shops;
@@ -79,7 +79,7 @@ public class TableOrderService {
         this.bills = bills;
         this.orders = orders;
         this.items = items;
-        this.views = views;
+        this.billAccess = billAccess;
         this.events = events;
         this.clock = clock;
     }
@@ -166,7 +166,7 @@ public class TableOrderService {
         }
         bill.requestBill(paymentMethod, now());
         events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.BILL_REQUESTED);
-        return views.bill(shop, bill, views.orders(companyId, bill, orders.findByBill(bill.getId()), actor));
+        return billAccess.view(companyId, bill.getId(), actor);
     }
 
     private Bill open(OrderingShop shop, DiningTable table, Instant now) {

@@ -57,6 +57,7 @@ public class QueueOrderService {
     private final OrderRepository orders;
     private final OrderItemRepository items;
     private final OrderQueries queries;
+    private final OrderEmail email;
     private final BillEvents events;
     private final Clock clock;
 
@@ -70,6 +71,7 @@ public class QueueOrderService {
             OrderRepository orders,
             OrderItemRepository items,
             OrderQueries queries,
+            OrderEmail email,
             BillEvents events,
             Clock clock) {
         this.shops = shops;
@@ -81,6 +83,7 @@ public class QueueOrderService {
         this.orders = orders;
         this.items = items;
         this.queries = queries;
+        this.email = email;
         this.events = events;
         this.clock = clock;
     }
@@ -126,6 +129,7 @@ public class QueueOrderService {
                 now,
                 request));
         items.insert(companyId, order.getId(), priced);
+        email.enqueue(shop, order, priced);
         events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.ORDER_PLACED);
         log.info("Order {} placed with {} lines", order.getId(), priced.lines().size());
         return new Result(true, response(order, bill));

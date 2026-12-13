@@ -1,5 +1,6 @@
 package com.vendora.platform.seed;
 
+import com.vendora.common.security.TokenHasher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,6 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class DevSeedRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DevSeedRunner.class);
+
+    private static final int TABLES = 6;
 
     private record Shop(
             String slug,
@@ -81,7 +84,32 @@ public class DevSeedRunner implements ApplicationRunner {
             seedShop(SOMTAM, hash);
             seedCatalog(COFFEE.slug(), CatalogSeed.COFFEE);
             seedCatalog(SOMTAM.slug(), CatalogSeed.SOMTAM);
+            seedTables(SOMTAM.slug());
         });
+    }
+
+    // Only for a shop that never had a table.
+    private void seedTables(String slug) {
+        Long companyId =
+                jdbc.sql("""
+                        SELECT c.id FROM companies c
+                        WHERE c.slug = :slug AND NOT EXISTS (SELECT 1 FROM dining_tables t WHERE t.company_id = c.id)
+                        """).param("slug", slug).query(Long.class).optional().orElse(null);
+        if (companyId == null) {
+            return;
+        }
+        for (int n = 1; n <= TABLES; n++) {
+            jdbc.sql("""
+                            INSERT INTO dining_tables (company_id, name, seats, qr_token, sort_order)
+                            VALUES (:cid, :name, 4, :token, :ord)
+                            """)
+                    .param("cid", companyId)
+                    .param("name", "โต๊ะ " + n)
+                    .param("token", TokenHasher.newOpaqueToken())
+                    .param("ord", n)
+                    .update();
+        }
+        log.info("Dev seed: created {} tables of {}", TABLES, slug);
     }
 
     private void seedCatalog(String slug, java.util.List<CatalogSeed.Section> sections) {

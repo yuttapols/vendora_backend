@@ -5,6 +5,7 @@ import com.vendora.common.response.ApiResponse;
 import com.vendora.common.web.BodySizeLimitFilter;
 import com.vendora.common.web.LogPaths;
 import com.vendora.common.web.RequestIdFilter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
@@ -16,6 +17,7 @@ import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -35,6 +37,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.util.DisconnectedClientHelper;
 
 // Single place that turns every exception into ApiResponse — nothing reaches Tomcat's error page.
 @RestControllerAdvice
@@ -64,7 +67,8 @@ public class GlobalExceptionHandler {
                 && details.get("retryAfterSeconds") != null) {
             builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(details.get("retryAfterSeconds")));
         }
-        return builder.body(error(code, ex.details(), ex.messageArgs()));
+        // Explicit type: a client of the event stream accepts only text/event-stream and would get a 406 instead.
+        return builder.contentType(MediaType.APPLICATION_JSON).body(error(code, ex.details(), ex.messageArgs()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -191,15 +195,23 @@ public class GlobalExceptionHandler {
         log.error("Dependency down on {} {}: {}", request.getMethod(), LogPaths.of(request), ex.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "5")
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(systemBody(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiResponse<Object>> unexpected(Exception ex, HttpServletRequest request) {
+        // Normal end of an event stream, the only async response: nobody is left to answer. Not checked for other
+        // requests, where a reset connection can also be the database.
+        if (request.getDispatcherType() == DispatcherType.ASYNC
+                && DisconnectedClientHelper.isClientDisconnectedException(ex)) {
+            return null;
+        }
         log.error("Unexpected error on {} {}", request.getMethod(), LogPaths.of(request), ex);
         String requestId = MDC.get(RequestIdFilter.MDC_REQUEST_ID);
         String message = messages.get("error.system.500", requestId);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.systemError(500, "Internal server error", message, requestId));
     }
 

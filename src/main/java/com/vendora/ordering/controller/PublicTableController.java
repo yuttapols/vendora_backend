@@ -12,7 +12,7 @@ import com.vendora.ordering.dto.TableOrderRequest;
 import com.vendora.ordering.dto.TableOrderResponse;
 import com.vendora.ordering.dto.TableView;
 import com.vendora.ordering.model.OrderActor;
-import com.vendora.ordering.service.CustomerOrderService;
+import com.vendora.ordering.service.BillAccess;
 import com.vendora.ordering.service.TableOrderService;
 import com.vendora.ordering.web.OrderActorResolver;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,17 +38,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicTableController {
 
     private final TableOrderService tableOrders;
-    private final CustomerOrderService customerOrders;
+    private final BillAccess bills;
     private final OrderActorResolver actors;
     private final CookieRequestGuard cookieGuard;
 
     public PublicTableController(
             TableOrderService tableOrders,
-            CustomerOrderService customerOrders,
+            BillAccess bills,
             OrderActorResolver actors,
             CookieRequestGuard cookieGuard) {
         this.tableOrders = tableOrders;
-        this.customerOrders = customerOrders;
+        this.bills = bills;
         this.actors = actors;
         this.cookieGuard = cookieGuard;
     }
@@ -98,9 +98,9 @@ public class PublicTableController {
     @RateLimited(RateLimitRule.PUBLIC_TOKEN_GET)
     public ResponseEntity<ApiResponse<BillView>> bill(
             @PathVariable String slug, @PathVariable String billToken, HttpServletRequest request) {
-        return noStore(
-                HttpStatus.OK,
-                ApiResponse.success(customerOrders.bill(TenantContext.require(), billToken, actors.peek(request))));
+        long companyId = TenantContext.require();
+        long billId = bills.requireId(companyId, billToken);
+        return noStore(HttpStatus.OK, ApiResponse.success(bills.view(companyId, billId, actors.peek(request))));
     }
 
     private static <T> ResponseEntity<ApiResponse<T>> noStore(HttpStatus status, ApiResponse<T> body) {

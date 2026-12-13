@@ -14,9 +14,6 @@ public interface DiningTableRepository extends JpaRepository<DiningTable, Long> 
     @Query("select t from DiningTable t where t.deletedAt is null order by t.sortOrder, t.id")
     List<DiningTable> findLive();
 
-    @Query("select t from DiningTable t where t.id = :id and t.deletedAt is null")
-    Optional<DiningTable> findLive(Long id);
-
     @Query("select t from DiningTable t where t.qrToken = :qrToken and t.deletedAt is null")
     Optional<DiningTable> findLiveByQrToken(String qrToken);
 
