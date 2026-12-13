@@ -29,4 +29,8 @@ public class EmailLinks {
     public String resetCustomerPassword(String slug, String token) {
         return storefront + "/s/" + slug + "/reset-password?token=" + token;
     }
+
+    public String order(String slug, String orderToken) {
+        return storefront + "/s/" + slug + "/o/" + orderToken;
+    }
 }
