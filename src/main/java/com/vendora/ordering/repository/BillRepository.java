@@ -18,6 +18,10 @@ public interface BillRepository extends JpaRepository<Bill, Long> {
     @Query("select b.id from Bill b where b.publicToken = :publicToken")
     Optional<Long> findIdByPublicToken(String publicToken);
 
+    // A query, unlike findById, always has the shop in its WHERE.
+    @Query("select b from Bill b where b.id = :id")
+    Optional<Bill> findRow(Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Bill b where b.id = :id")
     Optional<Bill> lock(Long id);
