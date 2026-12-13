@@ -48,8 +48,15 @@ public class AdminOrderService {
     public CursorResponse<AdminOrderRow> list(
             long companyId, List<String> statuses, String channel, String cursor, int size) {
         TimeCursor after = TimeCursor.decode(cursor);
+        List<AdminOrderRow> rows =
+                queries.adminPage(companyId, statuses == null ? List.of() : statuses, channel, after, size);
+        // Two queries for the dishes of the whole page.
+        var lines =
+                items.ofOrders(companyId, rows.stream().map(AdminOrderRow::id).toList());
         return TimeCursor.page(
-                queries.adminPage(companyId, statuses == null ? List.of() : statuses, channel, after, size),
+                rows.stream()
+                        .map(r -> r.withItems(OrderViews.items(lines.getOrDefault(r.id(), List.of()))))
+                        .toList(),
                 size,
                 last -> new TimeCursor(last.placedAt(), last.id()));
     }
