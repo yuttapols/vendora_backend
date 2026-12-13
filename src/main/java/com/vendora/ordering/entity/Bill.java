@@ -130,6 +130,22 @@ public class Bill extends TenantScopedEntity {
         paymentStatus = BillPaymentStatus.UNPAID;
     }
 
+    // BR-PM5: a confirmed payment closes the bill of either type, even with orders still in the kitchen.
+    public void paid(Instant now) {
+        paymentStatus = BillPaymentStatus.PAID;
+        status = BillStatus.CLOSED;
+        paidAt = now;
+        closedAt = now;
+    }
+
+    // BR-PM7: a voided payment opens the bill again, to be paid once more or voided.
+    public void reopen() {
+        status = BillStatus.OPEN;
+        paymentStatus = BillPaymentStatus.UNPAID;
+        paidAt = null;
+        closedAt = null;
+    }
+
     public void requestBill(String preferredPaymentMethod, Instant now) {
         if (billRequestedAt == null) {
             billRequestedAt = now;
@@ -197,5 +213,13 @@ public class Bill extends TenantScopedEntity {
 
     public Instant getPaidAt() {
         return paidAt;
+    }
+
+    public Instant getClosedAt() {
+        return closedAt;
+    }
+
+    public String getVoidReason() {
+        return voidReason;
     }
 }

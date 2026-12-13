@@ -2,7 +2,7 @@ package com.vendora.common.ratelimit;
 
 import java.time.Duration;
 
-// Limits from doc 08 §7 and design ITER3 §9.
+// Limits from doc 08 §7, design ITER3 §9 and ITER4 §10.
 public enum RateLimitRule {
     STAFF_LOGIN(10, Duration.ofMinutes(1), Scope.IP),
     CUSTOMER_AUTH(10, Duration.ofMinutes(1), Scope.IP_SLUG),
@@ -18,6 +18,9 @@ public enum RateLimitRule {
     ORDER_CANCEL(30, Duration.ofMinutes(1), Scope.IP_SLUG),
     SLIP_IP(60, Duration.ofHours(1), Scope.IP_SLUG),
     ADMIN(300, Duration.ofMinutes(1), Scope.USER),
+    // Design ITER4 §10: every slip view downloads the file from storage.
+    SLIP_VIEW(60, Duration.ofMinutes(1), Scope.USER),
+    REPORT_EXPORT(10, Duration.ofMinutes(1), Scope.SHOP),
     // Keys below are passed by the service, not read from the request.
     INVITE_PER_SHOP(20, Duration.ofHours(1), Scope.SHOP),
     INVITE_PER_EMAIL(3, Duration.ofHours(1), Scope.EMAIL),

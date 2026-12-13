@@ -116,7 +116,9 @@ public enum ErrorCode {
             "ER-004-011", HttpStatus.CONFLICT, "Order or bill would exceed the maximum rounds, line items or amount"),
     TABLE_LIMIT_REACHED("ER-004-012", HttpStatus.CONFLICT, "Shop has reached the maximum number of tables"),
     PAYMENT_INVALID_STATUS(
-            "ER-005-001", HttpStatus.CONFLICT, "Payment is not PENDING (already confirmed, rejected or voided)"),
+            "ER-005-001",
+            HttpStatus.CONFLICT,
+            "Payment status does not allow this action (already confirmed, rejected or voided)"),
     PAYMENT_ALREADY_ACTIVE("ER-005-002", HttpStatus.CONFLICT, "Bill already has a PENDING or PAID payment"),
     CASH_INSUFFICIENT("ER-005-003", HttpStatus.BAD_REQUEST, "Cash received is less than the amount due"),
     SLIP_NOT_ALLOWED("ER-005-004", HttpStatus.CONFLICT, "Shop has disabled slip upload"),

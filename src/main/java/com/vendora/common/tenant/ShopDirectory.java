@@ -49,6 +49,15 @@ public class ShopDirectory {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 
+    // Design ITER4 §2: sales reports for employees. Read on every call like employeeCanAdjustStock.
+    public boolean employeeCanViewReports(long companyId) {
+        return jdbc.sql("SELECT employee_can_view_reports FROM companies WHERE id = :id")
+                .param("id", companyId)
+                .query(Boolean.class)
+                .optional()
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
     public ZoneId timezone(long companyId) {
         return jdbc.sql("SELECT timezone FROM companies WHERE id = :id")
                 .param("id", companyId)

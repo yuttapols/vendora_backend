@@ -29,4 +29,9 @@ public interface BillRepository extends JpaRepository<Bill, Long> {
 
     @Query("select b from Bill b where b.tableId = :tableId and b.status = com.vendora.ordering.model.BillStatus.OPEN")
     Optional<Bill> findOpenOfTable(Long tableId);
+
+    // Without loading the other bill: a void of a payment may not reopen a bill while the table has a new one.
+    @Query("select count(b) > 0 from Bill b where b.tableId = :tableId and b.id <> :billId"
+            + " and b.status = com.vendora.ordering.model.BillStatus.OPEN")
+    boolean existsOtherOpenOfTable(Long tableId, Long billId);
 }

@@ -4,17 +4,22 @@ import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
 import com.vendora.common.response.CursorResponse;
 import com.vendora.common.response.TimeCursor;
+import com.vendora.common.search.HistoryQuery;
 import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.security.Masking;
+import com.vendora.common.tenant.ShopDirectory;
 import com.vendora.ordering.dto.AdminOrderDto;
 import com.vendora.ordering.dto.AdminOrderRow;
 import com.vendora.ordering.dto.OrderItemDto;
 import com.vendora.ordering.entity.Bill;
 import com.vendora.ordering.entity.Order;
+import com.vendora.ordering.model.AdminOrderFilter;
 import com.vendora.ordering.repository.BillRepository;
 import com.vendora.ordering.repository.OrderItemRepository;
 import com.vendora.ordering.repository.OrderQueries;
 import com.vendora.ordering.repository.OrderRepository;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,25 +36,44 @@ public class AdminOrderService {
     private final OrderItemRepository items;
     private final OrderQueries queries;
     private final OrderViews views;
+    private final ShopDirectory shops;
+    private final Clock clock;
 
     public AdminOrderService(
             OrderRepository orders,
             BillRepository bills,
             OrderItemRepository items,
             OrderQueries queries,
-            OrderViews views) {
+            OrderViews views,
+            ShopDirectory shops,
+            Clock clock) {
         this.orders = orders;
         this.bills = bills;
         this.items = items;
         this.queries = queries;
         this.views = views;
+        this.shops = shops;
+        this.clock = clock;
     }
 
+    // Without from, to and q this is the order board's request and works as before (design ITER4 §7).
     public CursorResponse<AdminOrderRow> list(
-            long companyId, List<String> statuses, String channel, String cursor, int size) {
+            long companyId,
+            List<String> statuses,
+            String channel,
+            List<String> paymentStatuses,
+            LocalDate from,
+            LocalDate to,
+            String q,
+            String cursor,
+            int size) {
         TimeCursor after = TimeCursor.decode(cursor);
-        List<AdminOrderRow> rows =
-                queries.adminPage(companyId, statuses == null ? List.of() : statuses, channel, after, size);
+        HistoryQuery.Search search = HistoryQuery.search(q);
+        HistoryQuery.Range range = from == null && to == null && search == null
+                ? null
+                : HistoryQuery.range(from, to, search != null, shops.timezone(companyId), clock);
+        List<AdminOrderRow> rows = queries.adminPage(
+                companyId, new AdminOrderFilter(statuses, channel, paymentStatuses, range, search), after, size);
         // Two queries for the dishes of the whole page.
         var lines =
                 items.ofOrders(companyId, rows.stream().map(AdminOrderRow::id).toList());

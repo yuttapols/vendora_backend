@@ -127,6 +127,9 @@ public class CompanySettingsService {
         if (dto.tableOrderRequiresOpenBill() != null) {
             company.setTableOrderRequiresOpenBill(dto.tableOrderRequiresOpenBill());
         }
+        if (dto.employeeCanViewReports() != null) {
+            company.setEmployeeCanViewReports(dto.employeeCanViewReports());
+        }
         OrderingSettingsDto after = ordering(company);
         auditChange(companyId, "ordering", ChangedFields.between(before, after));
         return after;
@@ -134,7 +137,10 @@ public class CompanySettingsService {
 
     private static OrderingSettingsDto ordering(Company c) {
         return new OrderingSettingsDto(
-                c.isEmployeeCanAdjustStock(), c.getQueuePrefix(), c.isTableOrderRequiresOpenBill());
+                c.isEmployeeCanAdjustStock(),
+                c.getQueuePrefix(),
+                c.isTableOrderRequiresOpenBill(),
+                c.isEmployeeCanViewReports());
     }
 
     public PaymentSettingsDto payment(long companyId) {

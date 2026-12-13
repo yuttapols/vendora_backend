@@ -10,7 +10,8 @@ public record BillEvent(long companyId, long billId, Type type) {
         BILL_CLOSED("bill.closed"),
         PAYMENT_SUBMITTED("payment.submitted"),
         PAYMENT_REJECTED("payment.rejected"),
-        PAYMENT_CONFIRMED("payment.confirmed");
+        PAYMENT_CONFIRMED("payment.confirmed"),
+        PAYMENT_VOIDED("payment.voided");
 
         private final String wireName;
 

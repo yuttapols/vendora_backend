@@ -16,7 +16,9 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,6 +35,7 @@ public class AdminOrderController {
 
     private static final MessageKey SAVED = MessageKey.of("success.saved");
     private static final String STATUSES = "PLACED|PREPARING|READY|SERVED|COMPLETED|CANCELLED";
+    private static final String PAYMENT_STATUSES = "UNPAID|PENDING|PAID";
 
     private final AdminOrderService orders;
     private final OrderStatusService status;
@@ -48,12 +51,19 @@ public class AdminOrderController {
                     List<@Pattern(regexp = STATUSES, message = "{validation.oneOf}") String> statuses,
             @RequestParam(required = false) @Pattern(regexp = "QUEUE|TABLE", message = "{validation.oneOf}")
                     String channel,
+            @RequestParam(name = "paymentStatus", required = false) @Size(max = 3, message = "{validation.size}")
+                    List<@Pattern(regexp = PAYMENT_STATUSES, message = "{validation.oneOf}") String> paymentStatuses,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            // Length and characters are checked after strip by HistoryQuery; this only stops huge values early.
+            @RequestParam(required = false) @Size(max = 200, message = "{validation.maxLength}") String q,
             @RequestParam(required = false) @Size(max = 100, message = "{validation.maxLength}") String cursor,
             @RequestParam(defaultValue = "50")
                     @Min(value = 1, message = "{validation.min}")
                     @Max(value = 100, message = "{validation.max}")
                     int size) {
-        return ApiResponse.success(orders.list(TenantContext.require(), statuses, channel, cursor, size));
+        return ApiResponse.success(
+                orders.list(TenantContext.require(), statuses, channel, paymentStatuses, from, to, q, cursor, size));
     }
 
     @GetMapping("/{id}")

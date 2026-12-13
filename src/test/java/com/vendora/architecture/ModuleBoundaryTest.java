@@ -19,20 +19,32 @@ import org.springframework.web.bind.annotation.RestController;
 class ModuleBoundaryTest {
 
     static final List<String> MODULES = List.of(
-            "auth", "company", "staff", "loyalty", "platform", "image", "catalog", "inventory", "ordering", "payment");
+            "auth",
+            "company",
+            "staff",
+            "loyalty",
+            "platform",
+            "image",
+            "catalog",
+            "inventory",
+            "ordering",
+            "payment",
+            "report");
 
-    // Allowed directions (design ITER3 §1 adds ordering and payment); everything else is forbidden.
-    static final Map<String, Set<String>> ALLOWED = Map.of(
-            "auth", Set.of("company", "staff", "loyalty"),
-            "platform", Set.of("company", "staff", "auth"),
-            "company", Set.of("staff", "image"),
-            "image", Set.of(),
-            "staff", Set.of(),
-            "loyalty", Set.of(),
-            "catalog", Set.of("image"),
-            "inventory", Set.of("catalog"),
-            "ordering", Set.of("catalog", "inventory", "company"),
-            "payment", Set.of("ordering", "company", "image"));
+    // Allowed directions (design ITER3 §1 adds ordering and payment, ITER4 §1 adds report); everything else is
+    // forbidden.
+    static final Map<String, Set<String>> ALLOWED = Map.ofEntries(
+            Map.entry("auth", Set.of("company", "staff", "loyalty")),
+            Map.entry("platform", Set.of("company", "staff", "auth", "report")),
+            Map.entry("company", Set.of("staff", "image")),
+            Map.entry("image", Set.of()),
+            Map.entry("staff", Set.of()),
+            Map.entry("loyalty", Set.of()),
+            Map.entry("catalog", Set.of("image")),
+            Map.entry("inventory", Set.of("catalog")),
+            Map.entry("ordering", Set.of("catalog", "inventory", "company")),
+            Map.entry("payment", Set.of("ordering", "company", "image", "report")),
+            Map.entry("report", Set.of()));
 
     static JavaClasses main;
 

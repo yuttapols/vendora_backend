@@ -1,14 +1,15 @@
 package com.vendora.ordering.repository;
 
 import com.vendora.common.response.TimeCursor;
+import com.vendora.common.search.HistoryQuery;
 import com.vendora.ordering.dto.AdminOrderRow;
 import com.vendora.ordering.dto.MyOrderDto;
+import com.vendora.ordering.model.AdminOrderFilter;
 import com.vendora.ordering.model.OrderActor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,8 +55,7 @@ public class OrderQueries {
     }
 
     // Newest first; asks for one row more than size so the caller knows whether a next page exists.
-    public List<AdminOrderRow> adminPage(
-            long cid, Collection<String> statuses, String channel, TimeCursor after, int size) {
+    public List<AdminOrderRow> adminPage(long cid, AdminOrderFilter filter, TimeCursor after, int size) {
         StringBuilder sql = new StringBuilder("""
                 SELECT o.id, o.version, o.bill_id, o.channel, o.queue_no, t.name AS table_name, o.round_no, o.status,
                        o.guest_name, o.subtotal_satang, b.payment_status, b.preferred_payment_method, o.placed_at,
@@ -68,13 +68,31 @@ public class OrderQueries {
                 """);
         Map<String, Object> params = new HashMap<>();
         params.put("cid", cid);
-        if (!statuses.isEmpty()) {
+        if (!filter.statuses().isEmpty()) {
             sql.append(" AND o.status IN (:statuses)");
-            params.put("statuses", statuses);
+            params.put("statuses", filter.statuses());
         }
-        if (channel != null) {
+        if (filter.channel() != null) {
             sql.append(" AND o.channel = :channel");
-            params.put("channel", channel);
+            params.put("channel", filter.channel());
+        }
+        if (!filter.paymentStatuses().isEmpty()) {
+            sql.append(" AND b.payment_status IN (:paymentStatuses)");
+            params.put("paymentStatuses", filter.paymentStatuses());
+        }
+        HistoryQuery.Range range = filter.range();
+        if (range.from() != null) {
+            sql.append(" AND o.placed_at >= :fromAt");
+            params.put("fromAt", range.from().atOffset(ZoneOffset.UTC));
+        }
+        if (range.to() != null) {
+            sql.append(" AND o.placed_at < :toAt");
+            params.put("toAt", range.to().atOffset(ZoneOffset.UTC));
+        }
+        if (filter.search() != null) {
+            // Values go in as parameters; only the fixed column names are part of the SQL text.
+            sql.append(" AND ")
+                    .append(filter.search().condition("o.queue_no", "o.guest_phone", "o.guest_name", "t.name", params));
         }
         page(sql, params, after, size);
         return jdbc.sql(sql.toString())
