@@ -101,6 +101,7 @@ public class MenuService {
                             text(en, r.name(), r.nameEn()),
                             text(en, r.description(), r.descriptionEn()),
                             r.priceSatang(),
+                            r.fullPriceSatang(),
                             image.imageUrl(),
                             image.thumbnailUrl(),
                             r.available() && !soldOut,

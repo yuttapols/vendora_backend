@@ -194,6 +194,10 @@ public class ProductService {
     }
 
     private static ProductFields fields(ProductRequest req) {
+        if (req.fullPriceSatang() != null && req.fullPriceSatang() <= req.priceSatang()) {
+            throw new InvalidFieldsException(
+                    List.of(new InvalidField("fullPriceSatang", "FullPrice", "validation.product.fullPrice")));
+        }
         return new ProductFields(
                 req.categoryId(),
                 req.name(),
@@ -202,6 +206,7 @@ public class ProductService {
                 req.descriptionEn(),
                 req.sku(),
                 req.priceSatang(),
+                req.fullPriceSatang(),
                 req.available() == null || req.available(),
                 req.trackStock() != null && req.trackStock(),
                 req.lowStockThreshold() == null ? 5 : req.lowStockThreshold(),

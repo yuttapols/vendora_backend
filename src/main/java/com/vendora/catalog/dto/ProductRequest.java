@@ -40,6 +40,10 @@ public record ProductRequest(
         @Max(value = 10_000_000, message = "{validation.max}")
         Long priceSatang,
 
+        // The price before a markdown; null when the product is not marked down. Must be above priceSatang.
+        @Max(value = 10_000_000, message = "{validation.max}")
+        Long fullPriceSatang,
+
         Boolean available,
         Boolean trackStock,
 

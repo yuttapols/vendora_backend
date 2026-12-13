@@ -32,6 +32,9 @@ public class Product extends TenantScopedEntity {
     @Column(name = "price_satang", nullable = false)
     private long priceSatang;
 
+    @Column(name = "full_price_satang")
+    private Long fullPriceSatang;
+
     @Column(name = "image_id")
     private Long imageId;
 
@@ -69,6 +72,7 @@ public class Product extends TenantScopedEntity {
         descriptionEn = f.descriptionEn();
         sku = f.sku();
         priceSatang = f.priceSatang();
+        fullPriceSatang = f.fullPriceSatang();
         available = f.available();
         trackStock = f.trackStock();
         lowStockThreshold = f.lowStockThreshold();
@@ -116,6 +120,10 @@ public class Product extends TenantScopedEntity {
 
     public long getPriceSatang() {
         return priceSatang;
+    }
+
+    public Long getFullPriceSatang() {
+        return fullPriceSatang;
     }
 
     public Long getImageId() {

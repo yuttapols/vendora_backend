@@ -8,12 +8,14 @@ public record MenuDto(String locale, List<Category> categories) {
 
     public record Category(long id, String name, List<Product> products) {}
 
+    // fullPriceSatang: the price before a markdown, left out when there is none. For display only.
     // orderable = available && !soldOut; soldOut = trackStock && stockQty == 0 (BR-S8).
     public record Product(
             long id,
             String name,
             String description,
             long priceSatang,
+            Long fullPriceSatang,
             String imageUrl,
             String thumbnailUrl,
             boolean orderable,

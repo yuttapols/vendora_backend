@@ -9,6 +9,7 @@ public record ProductFields(
         String descriptionEn,
         String sku,
         long priceSatang,
+        Long fullPriceSatang,
         boolean available,
         boolean trackStock,
         int lowStockThreshold,

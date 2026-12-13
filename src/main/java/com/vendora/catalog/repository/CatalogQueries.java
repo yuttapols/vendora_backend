@@ -162,7 +162,8 @@ public class CatalogQueries {
         params.put("limit", limit);
         params.put("offset", offset);
         return jdbc.sql("""
-                        SELECT p.id, p.category_id, p.name, p.name_en, p.sku, p.price_satang, p.is_available,
+                        SELECT p.id, p.category_id, p.name, p.name_en, p.sku, p.price_satang, p.full_price_satang,
+                               p.is_available,
                                p.track_stock, p.stock_qty, p.low_stock_threshold, p.sort_order, p.version, p.updated_at,
                                p.image_id
                           FROM products p
@@ -262,6 +263,7 @@ public class CatalogQueries {
                 null,
                 rs.getString("sku"),
                 rs.getLong("price_satang"),
+                rs.getObject("full_price_satang", Long.class),
                 null,
                 null,
                 rs.getBoolean("is_available"),

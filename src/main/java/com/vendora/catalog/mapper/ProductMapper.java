@@ -29,6 +29,7 @@ public class ProductMapper {
                 p.getDescriptionEn(),
                 p.getSku(),
                 p.getPriceSatang(),
+                p.getFullPriceSatang(),
                 urls.imageUrl(),
                 urls.thumbnailUrl(),
                 p.isAvailable(),
