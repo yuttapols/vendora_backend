@@ -62,8 +62,17 @@ public class AdminOrderController {
                     @Min(value = 1, message = "{validation.min}")
                     @Max(value = 100, message = "{validation.max}")
                     int size) {
-        return ApiResponse.success(
-                orders.list(TenantContext.require(), statuses, channel, paymentStatuses, from, to, q, cursor, size));
+        return ApiResponse.success(orders.list(
+                TenantContext.require(),
+                statuses,
+                channel,
+                paymentStatuses,
+                from,
+                to,
+                q,
+                cursor,
+                size,
+                SecurityUtils.current()));
     }
 
     @GetMapping("/{id}")

@@ -32,6 +32,10 @@ public final class HistoryQuery {
     private static final Pattern QUEUE_NO = Pattern.compile("[A-Z]{0,3}[0-9]{1,4}");
     private static final Pattern DIGITS = Pattern.compile("[0-9]+");
     private static final Pattern PHONE = Pattern.compile("[0-9]{3,10}");
+    // What an employee may type to find a phone they cannot see in full: the last 4 digits (shown to them) or the
+    // whole number. Anything in between would let them guess the hidden digits one at a time (ITER4 review M1).
+    private static final Pattern LAST_FOUR = Pattern.compile("[0-9]{4}");
+    private static final Pattern WHOLE_PHONE = Pattern.compile("[0-9]{9,10}");
 
     // [from, to) in UTC. Both null: no time filter (the list works as before).
     public record Range(Instant from, Instant to) {
@@ -41,8 +45,9 @@ public final class HistoryQuery {
         }
     }
 
-    // One search box value, already stripped. Use condition() to put it into SQL.
-    public record Search(String text) {
+    // One search box value, already stripped. Use condition() to put it into SQL. fullPhones is false for an
+    // employee, who sees phones masked: then a phone matches only on its last 4 digits or as a whole.
+    public record Search(String text, boolean fullPhones) {
 
         // Columns are SQL expressions of the caller, e.g. "o.queue_no". tableNameColumn may be null.
         public String condition(
@@ -64,9 +69,15 @@ public final class HistoryQuery {
                     params.put("hqQueuePrefix", upper + "%");
                 }
             }
-            if (PHONE.matcher(text).matches()) {
+            if (fullPhones && PHONE.matcher(text).matches()) {
                 or.add(phoneColumn + " LIKE :hqPhone");
                 params.put("hqPhone", "%" + text + "%");
+            } else if (!fullPhones && LAST_FOUR.matcher(text).matches()) {
+                or.add("right(" + phoneColumn + ", 4) = :hqPhone");
+                params.put("hqPhone", text);
+            } else if (!fullPhones && WHOLE_PHONE.matcher(text).matches()) {
+                or.add(phoneColumn + " = :hqPhone");
+                params.put("hqPhone", text);
             }
             or.add(nameColumn + " ILIKE :hqName ESCAPE '\\'");
             if (tableNameColumn != null) {
@@ -79,8 +90,9 @@ public final class HistoryQuery {
 
     private HistoryQuery() {}
 
-    // null when there is nothing to search. Longer than 40 characters is a validation error.
-    public static Search search(String q) {
+    // null when there is nothing to search. Longer than 40 characters is a validation error. fullPhones: the
+    // caller sees phone numbers in full (the shop admin).
+    public static Search search(String q, boolean fullPhones) {
         String text = Text.trimToNull(q);
         if (text == null) {
             return null;
@@ -88,7 +100,7 @@ public final class HistoryQuery {
         if (text.length() > MAX_QUERY_LENGTH || !text.matches(Text.NO_CONTROL)) {
             throw invalid("q", "Size", "validation.maxLength");
         }
-        return new Search(text);
+        return new Search(text, fullPhones);
     }
 
     // from/to are days in the shop's timezone, both ends included. A missing end: to = today, from = 30 days
