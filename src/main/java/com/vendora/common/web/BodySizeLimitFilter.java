@@ -1,5 +1,6 @@
 package com.vendora.common.web;
 
+import com.vendora.common.error.ErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -11,6 +12,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -23,6 +25,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class BodySizeLimitFilter extends OncePerRequestFilter {
 
     private static final int MAX_BYTES = 256 * 1024;
+
+    // A 2 MB slip plus the multipart headers; deploy/Caddyfile has the same limit.
+    private static final long MAX_SLIP_REQUEST_BYTES = 2_250_000;
+
+    // The only routes that read multipart bodies. A path written in another way gets a 415.
+    private static final Pattern SLIP_UPLOAD =
+            Pattern.compile("/api/v1/public/shops/[^/]+/bills/[^/]+/payments/[^/]+/slip");
+    private static final Pattern ADMIN_UPLOAD =
+            Pattern.compile("/api/v1/admin/(settings/logo|catalog/products/[^/]+/image)");
 
     public static class BodyTooLargeException extends IOException {
         BodyTooLargeException() {
@@ -41,11 +52,24 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String type = request.getContentType();
         if (type != null && type.regionMatches(true, 0, "multipart/", 0, 10)) {
-            chain.doFilter(request, response);
+            upload(request, response, chain);
         } else if (request.getContentLengthLong() > MAX_BYTES) {
             writer.writeSystem(response, HttpStatus.CONTENT_TOO_LARGE);
         } else {
             chain.doFilter(new LimitedRequest(request), response);
+        }
+    }
+
+    private void upload(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String path = request.getRequestURI();
+        boolean slip = SLIP_UPLOAD.matcher(path).matches();
+        if (!slip && !ADMIN_UPLOAD.matcher(path).matches()) {
+            writer.writeSystem(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        } else if (slip && request.getContentLengthLong() > MAX_SLIP_REQUEST_BYTES) {
+            writer.writeBusiness(response, ErrorCode.FILE_TOO_LARGE);
+        } else {
+            chain.doFilter(request, response);
         }
     }
 
