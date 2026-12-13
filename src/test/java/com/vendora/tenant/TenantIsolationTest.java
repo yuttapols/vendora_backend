@@ -56,11 +56,11 @@ class TenantIsolationTest extends AbstractIntegrationTest {
         var request = http.method(probe.method())
                 .uri(probe.path(), probe.pathVars().apply(shops))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(probe, shops));
-        var response = probe.body() == null
-                ? request.exchange()
-                : request.body(probe.body()).exchange();
+        Object payload = probe.body().apply(shops);
+        var response =
+                payload == null ? request.exchange() : request.body(payload).exchange();
         int expected = switch (probe.expect()) {
-            case SELF_SCOPED -> 200;
+            case SELF_SCOPED, SELF_SCOPED_NO_AUDIT -> 200;
             case NOT_FOUND -> 404;
             case FORBIDDEN -> 403;
         };
@@ -98,12 +98,33 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 .param("s", SECRET_OF_B)
                 .param("b", b)
                 .update();
+        long categoryA = insertId("INSERT INTO categories (company_id, name) VALUES (:cid, 'Mine') RETURNING id", a);
+        long categoryB = insertId(
+                "INSERT INTO categories (company_id, name) VALUES (:cid, '" + SECRET_OF_B + "') RETURNING id", b);
+        long productB = insertId(
+                "INSERT INTO products (company_id, category_id, name, sku, price_satang, track_stock, stock_qty)"
+                        + " SELECT company_id, id, '" + SECRET_OF_B + "', 'SECRET-B', 100, TRUE, 7 FROM categories"
+                        + " WHERE company_id = :cid RETURNING id",
+                b);
+        jdbc.sql("INSERT INTO stock_movements (company_id, product_id, qty_change, qty_after, reason, note)"
+                        + " VALUES (:cid, :pid, 7, 7, 'RESTOCK', :s)")
+                .param("cid", b)
+                .param("pid", productB)
+                .param("s", SECRET_OF_B)
+                .update();
         return new Shops(
                 a,
                 b,
                 TestDataFactory.staff(jdbc, a, "owner@a.test", "ADMIN_COMPANY"),
                 TestDataFactory.staff(jdbc, b, "owner@b.test", "ADMIN_COMPANY"),
-                TestDataFactory.customer(jdbc, a, "0811111111"));
+                TestDataFactory.customer(jdbc, a, "0811111111"),
+                categoryA,
+                categoryB,
+                productB);
+    }
+
+    private long insertId(String sql, long companyId) {
+        return jdbc.sql(sql).param("cid", companyId).query(Long.class).single();
     }
 
     private long shop(String slug) {

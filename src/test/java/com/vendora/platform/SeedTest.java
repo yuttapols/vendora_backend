@@ -80,6 +80,45 @@ class SeedTest extends AbstractIntegrationTest {
         assertThat(count("SELECT count(*) FROM users")).isEqualTo(5);
     }
 
+    // doc 06 §4.4: coffee 3 categories 12 products, somtam 4 categories 16 products.
+    @Test
+    void seed_createsCatalogOfBothShops_once() throws Exception {
+        seed(PASSWORD).run(null);
+        seed(PASSWORD).run(null);
+
+        assertThat(catalogCount("categories", "vendora-coffee")).isEqualTo(3);
+        assertThat(catalogCount("products", "vendora-coffee")).isEqualTo(12);
+        assertThat(catalogCount("categories", "baan-somtam")).isEqualTo(4);
+        assertThat(catalogCount("products", "baan-somtam")).isEqualTo(16);
+        assertThat(count("SELECT count(*) FROM products WHERE track_stock")).isPositive();
+        // Coffee drinks: sweetness, size and +shot (8 drinks x 3 groups).
+        assertThat(catalogCount("option_groups", "vendora-coffee")).isEqualTo(24);
+        assertThat(count("SELECT count(*) FROM option_groups g WHERE NOT EXISTS"
+                        + " (SELECT 1 FROM options o WHERE o.option_group_id = g.id)"))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM stock_movements"))
+                .isEqualTo(count("SELECT count(*) FROM products WHERE stock_qty > 0"));
+    }
+
+    // Shops seeded before the catalog existed get it on the next start.
+    @Test
+    void seed_addsCatalogToExistingShopWithoutCategories() throws Exception {
+        seed(PASSWORD).run(null);
+        jdbc.sql("DELETE FROM stock_movements").update();
+        jdbc.sql("DELETE FROM products").update();
+        jdbc.sql("DELETE FROM categories").update();
+        seed(PASSWORD).run(null);
+        assertThat(catalogCount("products", "vendora-coffee")).isEqualTo(12);
+    }
+
+    private long catalogCount(String table, String slug) {
+        return jdbc.sql("SELECT count(*) FROM " + table
+                        + " t JOIN companies c ON c.id = t.company_id WHERE c.slug = :slug")
+                .param("slug", slug)
+                .query(Long.class)
+                .single();
+    }
+
     @Test
     void seed_withoutPasswordEnv_skips() throws Exception {
         seed("").run(null);

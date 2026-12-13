@@ -17,7 +17,9 @@ final class TenantEndpointMatrix {
         NOT_FOUND,
         FORBIDDEN,
         // No id in the path: shop A must only see and change its own data.
-        SELF_SCOPED
+        SELF_SCOPED,
+        // Same as SELF_SCOPED for changes that are not audited (catalog rows).
+        SELF_SCOPED_NO_AUDIT
     }
 
     // Who sends the request: the owner of shop A, or a member of shop A.
@@ -27,13 +29,14 @@ final class TenantEndpointMatrix {
     }
 
     // Two shops with the same kind of data.
-    record Shops(long a, long b, long ownerA, long ownerB, long customerA) {}
+    record Shops(
+            long a, long b, long ownerA, long ownerB, long customerA, long categoryA, long categoryB, long productB) {}
 
     record Probe(
             HttpMethod method,
             String path,
             Expect expect,
-            Object body,
+            Function<Shops, Object> body,
             Function<Shops, Object[]> pathVars,
             Caller caller) {}
 
@@ -67,6 +70,8 @@ final class TenantEndpointMatrix {
                         "slipUploadEnabled", false));
         selfScoped("GET", "/api/v1/admin/settings/logo", null);
         selfScoped("POST", "/api/v1/admin/settings/logo", logoUpload());
+        selfScoped("GET", "/api/v1/admin/settings/ordering", null);
+        selfScoped("PUT", "/api/v1/admin/settings/ordering", Map.of("employeeCanAdjustStock", true));
         selfScoped("GET", "/api/v1/admin/settings/theme", null);
         selfScoped("PUT", "/api/v1/admin/settings/theme", Map.of("preset", "plum"));
     }
@@ -79,6 +84,36 @@ final class TenantEndpointMatrix {
                 Map.of("email", "invitee@a.test", "fullName", "Invitee", "role", "EMPLOYEE"));
         notFound("PATCH", "/api/v1/admin/staff/{id}", Map.of("status", "DISABLED"), s -> new Object[] {s.ownerB()});
         notFound("POST", "/api/v1/admin/staff/{id}/resend-invite", null, s -> new Object[] {s.ownerB()});
+    }
+
+    // Ids of shop B in the path or in the body must look like ids that do not exist.
+    static {
+        String categories = "/api/v1/admin/catalog/categories";
+        selfScoped("GET", categories, null);
+        selfScopedNoAudit("POST", categories, Map.of("name", "Drinks"));
+        notFound("PUT", categories + "/{id}", Map.of("name", "X", "active", true), s -> new Object[] {s.categoryB()});
+        notFound("DELETE", categories + "/{id}", null, s -> new Object[] {s.categoryB()});
+        notFoundWithBody("PUT", categories + "/order", s -> Map.of("ids", List.of(s.categoryB(), s.categoryA())));
+
+        String products = "/api/v1/admin/catalog/products";
+        selfScoped("GET", products, null);
+        notFound("GET", products + "/{id}", null, s -> new Object[] {s.productB()});
+        notFoundWithBody("POST", products, s -> product(s.categoryB(), null));
+        notFoundWithBody("POST", products + "/bulk", s -> Map.of("ids", List.of(s.productB()), "action", "DELETE"));
+        notFound("PUT", products + "/{id}", product(0, 0), s -> new Object[] {s.productB()});
+        notFound(
+                "PATCH", products + "/{id}/availability", Map.of("available", false), s -> new Object[] {s.productB()});
+        notFound("DELETE", products + "/{id}", null, s -> new Object[] {s.productB()});
+        notFound("PUT", products + "/{id}/option-groups", Map.of("version", 0, "groups", List.of()), s ->
+                new Object[] {s.productB()});
+    }
+
+    static {
+        String stock = "/api/v1/admin/stock";
+        selfScoped("GET", stock, null);
+        selfScoped("GET", stock + "/movements", null);
+        notFound("POST", stock + "/{productId}/adjust", Map.of("type", "RESTOCK", "quantity", 1), s ->
+                new Object[] {s.productB()});
     }
 
     // A member of shop A calls the customer API of shop B.
@@ -118,7 +153,7 @@ final class TenantEndpointMatrix {
                         HttpMethod.valueOf(method),
                         path,
                         Expect.FORBIDDEN,
-                        body,
+                        s -> body,
                         s -> new Object[] {"shop-b"},
                         Caller.CUSTOMER_A));
     }
@@ -126,7 +161,36 @@ final class TenantEndpointMatrix {
     private static void notFound(String method, String path, Object body, Function<Shops, Object[]> pathVars) {
         ROWS.put(
                 method + " " + path,
-                new Probe(HttpMethod.valueOf(method), path, Expect.NOT_FOUND, body, pathVars, Caller.STAFF_A));
+                new Probe(HttpMethod.valueOf(method), path, Expect.NOT_FOUND, s -> body, pathVars, Caller.STAFF_A));
+    }
+
+    // The id of shop B is in the body.
+    private static void notFoundWithBody(String method, String path, Function<Shops, Object> body) {
+        ROWS.put(
+                method + " " + path,
+                new Probe(
+                        HttpMethod.valueOf(method), path, Expect.NOT_FOUND, body, s -> new Object[0], Caller.STAFF_A));
+    }
+
+    private static Map<String, Object> product(long categoryId, Integer version) {
+        Map<String, Object> body =
+                new java.util.HashMap<>(Map.of("categoryId", categoryId, "name", "X", "priceSatang", 100));
+        if (version != null) {
+            body.put("version", version);
+        }
+        return body;
+    }
+
+    private static void selfScopedNoAudit(String method, String path, Object body) {
+        ROWS.put(
+                method + " " + path,
+                new Probe(
+                        HttpMethod.valueOf(method),
+                        path,
+                        Expect.SELF_SCOPED_NO_AUDIT,
+                        s -> body,
+                        s -> new Object[0],
+                        Caller.STAFF_A));
     }
 
     private static void selfScoped(String method, String path, Object body) {
@@ -136,7 +200,7 @@ final class TenantEndpointMatrix {
                         HttpMethod.valueOf(method),
                         path,
                         Expect.SELF_SCOPED,
-                        body,
+                        s -> body,
                         s -> new Object[0],
                         Caller.STAFF_A));
     }

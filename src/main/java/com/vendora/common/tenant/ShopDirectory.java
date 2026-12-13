@@ -2,10 +2,11 @@ package com.vendora.common.tenant;
 
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import java.time.ZoneId;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-// Shop name and language for modules that may not depend on the company module (emails).
+// Shop facts for modules that may not depend on the company module (emails, stock permission, timezone).
 @Component
 public class ShopDirectory {
 
@@ -22,6 +23,24 @@ public class ShopDirectory {
                 .param("id", companyId)
                 .query((rs, n) -> new ShopBasics(rs.getString("name"), rs.getString("default_locale")))
                 .optional()
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
+    // Read from the database on every call so a change of the setting applies to the very next request.
+    public boolean employeeCanAdjustStock(long companyId) {
+        return jdbc.sql("SELECT employee_can_adjust_stock FROM companies WHERE id = :id")
+                .param("id", companyId)
+                .query(Boolean.class)
+                .optional()
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
+    public ZoneId timezone(long companyId) {
+        return jdbc.sql("SELECT timezone FROM companies WHERE id = :id")
+                .param("id", companyId)
+                .query(String.class)
+                .optional()
+                .map(ZoneId::of)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }
 }

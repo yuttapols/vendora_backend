@@ -32,7 +32,12 @@ class OpenApiExportTest extends AbstractIntegrationTest {
                 .contains("/api/v1/admin/staff")
                 .contains("/api/v1/customer/shops/{slug}/login")
                 .contains("/api/v1/console/companies")
-                .contains("/api/v1/public/shops/{slug}");
+                .contains("/api/v1/public/shops/{slug}")
+                .contains("/api/v1/admin/catalog/categories/order")
+                .contains("/api/v1/admin/catalog/products/{id}/option-groups")
+                .contains("/api/v1/admin/stock/{productId}/adjust")
+                .contains("/api/v1/admin/stock/movements")
+                .contains("/api/v1/admin/settings/ordering");
         Path out = Path.of("target", "openapi.json");
         Files.createDirectories(out.getParent());
         Files.writeString(out, json);

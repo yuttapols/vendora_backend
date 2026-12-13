@@ -11,6 +11,7 @@ import com.vendora.common.persistence.AfterCommit;
 import com.vendora.common.tenant.ShopSlugResolver;
 import com.vendora.common.tenant.SlugPolicy;
 import com.vendora.company.dto.BusinessHourDto;
+import com.vendora.company.dto.OrderingSettingsDto;
 import com.vendora.company.dto.PaymentSettingsDto;
 import com.vendora.company.dto.ProfileDto;
 import com.vendora.company.dto.ThemeDto;
@@ -108,6 +109,23 @@ public class CompanySettingsService {
                 "COMPANY",
                 companyId,
                 Map.of("section", "open-state", "temporarilyClosed", temporarilyClosed));
+    }
+
+    public OrderingSettingsDto ordering(long companyId) {
+        return new OrderingSettingsDto(company(companyId).isEmployeeCanAdjustStock());
+    }
+
+    // Stock adjust reads the flag from the DB each time, so it applies from the next request.
+    @Transactional
+    public OrderingSettingsDto updateOrdering(long companyId, OrderingSettingsDto dto) {
+        Company company = company(companyId);
+        boolean before = company.isEmployeeCanAdjustStock();
+        company.setEmployeeCanAdjustStock(dto.employeeCanAdjustStock());
+        auditChange(
+                companyId,
+                "ordering",
+                before == dto.employeeCanAdjustStock() ? List.of() : List.of("employeeCanAdjustStock"));
+        return dto;
     }
 
     public PaymentSettingsDto payment(long companyId) {
