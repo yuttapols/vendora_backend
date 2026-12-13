@@ -87,6 +87,12 @@ public class TableController {
                 MessageKey.of("success.saved"));
     }
 
+    @PostMapping("/{id}/close-bill")
+    @PreAuthorize("hasAnyRole('ADMIN_COMPANY','EMPLOYEE')")
+    public ApiResponse<TableDto> closeEmptyBill(@PathVariable Long id) {
+        return ApiResponse.success(tables.closeEmptyBill(TenantContext.require(), id), MessageKey.of("success.saved"));
+    }
+
     @GetMapping("/qr-sheet")
     public ResponseEntity<ApiResponse<List<TableQrDto>>> qrSheet(
             @RequestParam(required = false) @Size(max = 100, message = "{validation.size}") List<Long> ids) {

@@ -4,6 +4,8 @@ import com.vendora.common.audit.AuditAction;
 import com.vendora.common.audit.AuditLogService;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.realtime.BillEvent;
+import com.vendora.common.realtime.BillEvents;
 import com.vendora.common.security.TokenHasher;
 import com.vendora.company.service.Capability;
 import com.vendora.company.service.OrderingShop;
@@ -16,8 +18,10 @@ import com.vendora.ordering.dto.TableQrDto;
 import com.vendora.ordering.dto.TableRequest;
 import com.vendora.ordering.entity.Bill;
 import com.vendora.ordering.entity.DiningTable;
+import com.vendora.ordering.model.BillPaymentStatus;
 import com.vendora.ordering.repository.BillRepository;
 import com.vendora.ordering.repository.DiningTableRepository;
+import com.vendora.ordering.repository.OrderRepository;
 import com.vendora.ordering.repository.TableQueries;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -42,6 +46,8 @@ public class TableService {
     private final TableQueries queries;
     private final ShopOrderingService shops;
     private final AuditLogService audit;
+    private final OrderRepository orders;
+    private final BillEvents events;
     private final Clock clock;
 
     public TableService(
@@ -50,12 +56,16 @@ public class TableService {
             TableQueries queries,
             ShopOrderingService shops,
             AuditLogService audit,
+            OrderRepository orders,
+            BillEvents events,
             Clock clock) {
         this.tables = tables;
         this.bills = bills;
         this.queries = queries;
         this.shops = shops;
         this.audit = audit;
+        this.orders = orders;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -125,6 +135,24 @@ public class TableService {
         }
         bills.saveAndFlush(Bill.forTable(TokenHasher.newPublicToken(), id, staffId, clock.instant()));
         return toDto(table, queries.openBill(companyId, id));
+    }
+
+    // Guests sat down, a bill was opened and they left without ordering: staff free the table themselves. A bill
+    // with an order or a payment is not empty: it is paid or voided instead (ER-004-001 / ER-004-005).
+    public TableDto closeEmptyBill(long companyId, long id) {
+        requireTableShop(companyId);
+        DiningTable table = lock(id);
+        Bill bill = bills.lockOpenOfTable(id).orElseThrow(() -> new BusinessException(ErrorCode.BILL_NOT_OPEN));
+        if (bill.getPaymentStatus() != BillPaymentStatus.UNPAID) {
+            throw new BusinessException(ErrorCode.BILL_PAYMENT_IN_PROGRESS);
+        }
+        if (orders.countOfBill(bill.getId()) > 0) {
+            throw new BusinessException(ErrorCode.ORDER_INVALID_STATUS);
+        }
+        bill.cancel(null, clock.instant());
+        audit.record(AuditAction.BILL_VOIDED, companyId, "BILL", bill.getId(), Map.of("empty", true));
+        events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.BILL_CLOSED);
+        return toDto(table, null);
     }
 
     // No ids = every table. An id that is not ours is 404, like any other path.
