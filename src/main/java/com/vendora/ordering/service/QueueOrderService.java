@@ -36,7 +36,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 // Type A: one order, one bill, one queue number, in one transaction. The steps follow design ITER3 §4.1; their
 // order is the lock order of the whole system, so do not move them.
@@ -50,6 +49,7 @@ public class QueueOrderService {
     public record Result(boolean created, QueueOrderResponse order) {}
 
     private final ShopOrderingService shops;
+    private final OrderIdempotency idempotency;
     private final OrderPricing pricing;
     private final CounterService counters;
     private final RateLimitService rateLimits;
@@ -58,11 +58,11 @@ public class QueueOrderService {
     private final OrderItemRepository items;
     private final OrderQueries queries;
     private final BillEvents events;
-    private final JsonMapper json;
     private final Clock clock;
 
     public QueueOrderService(
             ShopOrderingService shops,
+            OrderIdempotency idempotency,
             OrderPricing pricing,
             CounterService counters,
             RateLimitService rateLimits,
@@ -71,9 +71,9 @@ public class QueueOrderService {
             OrderItemRepository items,
             OrderQueries queries,
             BillEvents events,
-            JsonMapper json,
             Clock clock) {
         this.shops = shops;
+        this.idempotency = idempotency;
         this.pricing = pricing;
         this.counters = counters;
         this.rateLimits = rateLimits;
@@ -82,7 +82,6 @@ public class QueueOrderService {
         this.items = items;
         this.queries = queries;
         this.events = events;
-        this.json = json;
         this.clock = clock;
     }
 
@@ -91,11 +90,11 @@ public class QueueOrderService {
         if (!actor.isCustomer() && req.guestName() == null) {
             throw new InvalidFieldsException(List.of(InvalidField.required("guestName")));
         }
-        String requestHash = TokenHasher.sha256Hex("QUEUE:" + json.writeValueAsString(req));
-        queries.lockIdempotencyKey(companyId, idempotencyKey);
-        Order earlier = orders.findByIdempotencyKey(idempotencyKey).orElse(null);
+        Order.Idempotency request = idempotency.of(idempotencyKey, "QUEUE", req);
+        Order earlier = idempotency.findEarlier(companyId, request).orElse(null);
         if (earlier != null) {
-            return new Result(false, repeat(earlier, requestHash));
+            return new Result(
+                    false, response(earlier, bills.findById(earlier.getBillId()).orElseThrow()));
         }
         rateLimits.consume(RateLimitRule.ORDER_ACTOR_MINUTE, actor.rateLimitKey(companyId));
         rateLimits.consume(RateLimitRule.ORDER_ACTOR_HOUR, actor.rateLimitKey(companyId));
@@ -125,18 +124,11 @@ public class QueueOrderService {
                 req.note(),
                 priced.subtotalSatang(),
                 now,
-                new Order.Idempotency(idempotencyKey, requestHash)));
+                request));
         items.insert(companyId, order.getId(), priced);
         events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.ORDER_PLACED);
         log.info("Order {} placed with {} lines", order.getId(), priced.lines().size());
         return new Result(true, response(order, bill));
-    }
-
-    private QueueOrderResponse repeat(Order earlier, String requestHash) {
-        if (!requestHash.equals(earlier.getRequestHash())) {
-            throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED);
-        }
-        return response(earlier, bills.findById(earlier.getBillId()).orElseThrow());
     }
 
     private static QueueOrderResponse response(Order order, Bill bill) {

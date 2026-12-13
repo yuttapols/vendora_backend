@@ -8,11 +8,10 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.SortedMap;
-import java.util.TreeMap;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -57,20 +56,24 @@ public class StockMovementRepository {
                 .single();
     }
 
-    // What the order really took and has not given back yet, per product. The order lines may say something else:
-    // stock tracking can be switched on or off between accepting and cancelling.
-    public SortedMap<Long, Integer> takenByOrder(long cid, long orderId) {
-        SortedMap<Long, Integer> taken = new TreeMap<>();
-        jdbc.sql("""
-                        SELECT product_id, -SUM(qty_change) AS qty
+    public record Taken(long productId, long orderId, int quantity) {}
+
+    // What the orders really took and have not given back yet. The order lines may say something else: stock tracking
+    // can be switched on or off between accepting and cancelling. Sorted by product, the order in which stock is
+    // locked.
+    public List<Taken> takenByOrders(long cid, Collection<Long> orderIds) {
+        return jdbc.sql("""
+                        SELECT product_id, order_id, -SUM(qty_change) AS qty
                           FROM stock_movements
-                         WHERE company_id = :cid AND order_id = :orderId
-                         GROUP BY product_id
+                         WHERE company_id = :cid AND order_id = ANY(CAST(:orderIds AS bigint[]))
+                         GROUP BY product_id, order_id
                         HAVING SUM(qty_change) < 0
-                        """).param("cid", cid).param("orderId", orderId).query(rs -> {
-            taken.put(rs.getLong("product_id"), rs.getInt("qty"));
-        });
-        return taken;
+                         ORDER BY product_id, order_id
+                        """)
+                .param("cid", cid)
+                .param("orderIds", orderIds.toArray(Long[]::new))
+                .query((rs, n) -> new Taken(rs.getLong("product_id"), rs.getLong("order_id"), rs.getInt("qty")))
+                .list();
     }
 
     // Newest first; asks for one row more than limit so the caller knows whether a next page exists.

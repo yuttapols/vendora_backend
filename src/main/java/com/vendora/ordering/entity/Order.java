@@ -149,6 +149,36 @@ public class Order extends TenantScopedEntity {
         return o;
     }
 
+    // No contact: the kitchen goes by the name of the table (BR-O6).
+    public static Order forTable(
+            Bill bill,
+            String publicToken,
+            int roundNo,
+            LocalDate businessDate,
+            OrderActor owner,
+            String locale,
+            String note,
+            long subtotalSatang,
+            Instant placedAt,
+            Idempotency idempotency) {
+        Order o = new Order();
+        o.channel = OrderChannel.TABLE;
+        o.billId = bill.getId();
+        o.tableId = bill.getTableId();
+        o.publicToken = publicToken;
+        o.roundNo = (short) roundNo;
+        o.businessDate = businessDate;
+        o.customerId = owner.customerId();
+        o.guestId = owner.guestIdToStore();
+        o.locale = locale;
+        o.note = note;
+        o.subtotalSatang = subtotalSatang;
+        o.placedAt = placedAt;
+        o.idempotencyKey = idempotency.key();
+        o.requestHash = idempotency.requestHash();
+        return o;
+    }
+
     public void accept(long staffId, Instant now) {
         status = OrderStatus.PREPARING;
         stockDeducted = true;
@@ -261,6 +291,10 @@ public class Order extends TenantScopedEntity {
 
     public Instant getCancelledAt() {
         return cancelledAt;
+    }
+
+    public boolean isFinal() {
+        return status == OrderStatus.COMPLETED || status == OrderStatus.SERVED || status == OrderStatus.CANCELLED;
     }
 
     public String getRequestHash() {

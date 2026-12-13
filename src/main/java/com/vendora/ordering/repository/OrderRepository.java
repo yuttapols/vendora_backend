@@ -35,6 +35,17 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o from ShopOrder o where o.billId = :billId order by o.placedAt, o.id")
     List<Order> findByBill(Long billId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from ShopOrder o where o.billId = :billId order by o.id")
+    List<Order> lockOfBill(Long billId);
+
+    @Query("select coalesce(max(o.roundNo), 0) from ShopOrder o where o.billId = :billId")
+    int lastRound(Long billId);
+
+    @Query("select count(o) from ShopOrder o where o.billId = :billId"
+            + " and o.status <> com.vendora.ordering.model.OrderStatus.CANCELLED")
+    int countOfBill(Long billId);
+
     @Query("select coalesce(sum(o.subtotalSatang), 0) from ShopOrder o where o.billId = :billId"
             + " and o.status <> com.vendora.ordering.model.OrderStatus.CANCELLED")
     long sumOfBill(Long billId);

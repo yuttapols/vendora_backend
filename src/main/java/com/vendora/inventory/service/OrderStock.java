@@ -7,9 +7,11 @@ import com.vendora.catalog.service.StockLevels.State;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
 import com.vendora.inventory.repository.StockMovementRepository;
+import com.vendora.inventory.repository.StockMovementRepository.Taken;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,13 +68,14 @@ public class OrderStock {
         }
     }
 
-    public void restore(long companyId, long orderId, Long staffId) {
+    // Several orders at once when a whole bill is voided.
+    public void restore(long companyId, Collection<Long> orderIds, Long staffId) {
         Instant now = clock.instant();
         boolean backInStock = false;
-        for (Map.Entry<Long, Integer> e :
-                movements.takenByOrder(companyId, orderId).entrySet()) {
-            long productId = e.getKey();
-            int quantity = e.getValue();
+        for (Taken taken : movements.takenByOrders(companyId, orderIds)) {
+            long productId = taken.productId();
+            long orderId = taken.orderId();
+            int quantity = taken.quantity();
             Optional<Level> level = levels.change(companyId, productId, quantity);
             if (level.isEmpty()) {
                 // Deleted, no longer tracked, or above the maximum: cancelling must still work.

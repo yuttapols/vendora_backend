@@ -143,6 +143,19 @@ public class OrderItemRepository {
         return byOrder;
     }
 
+    // Lines of the orders that are not cancelled.
+    public long countOfBill(long cid, long billId) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM order_items i
+                          JOIN orders o ON o.company_id = i.company_id AND o.id = i.order_id
+                         WHERE o.company_id = :cid AND o.bill_id = :billId AND o.status <> 'CANCELLED'
+                        """)
+                .param("cid", cid)
+                .param("billId", billId)
+                .query(Long.class)
+                .single();
+    }
+
     // Several lines of one product are added up; sorted by id, the order in which stock is locked.
     public SortedMap<Long, Integer> quantities(long cid, long orderId) {
         SortedMap<Long, Integer> quantities = new TreeMap<>();

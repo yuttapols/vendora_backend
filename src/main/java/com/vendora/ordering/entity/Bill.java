@@ -109,6 +109,13 @@ public class Bill extends TenantScopedEntity {
         this.totalSatang = subtotalSatang - discountSatang;
     }
 
+    // BR-TB4: the first member who orders at the table collects the points of the bill.
+    public void claim(OrderActor actor) {
+        if (customerId == null) {
+            customerId = actor.customerId();
+        }
+    }
+
     public void cancel(String reason, Instant now) {
         status = BillStatus.VOID;
         voidReason = reason;

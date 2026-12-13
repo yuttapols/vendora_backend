@@ -29,6 +29,9 @@ public interface DiningTableRepository extends JpaRepository<DiningTable, Long> 
     @Query("select t from DiningTable t where t.qrToken = :qrToken and t.deletedAt is null")
     Optional<DiningTable> lockLiveByQrToken(String qrToken);
 
+    @Query("select t.id from DiningTable t where t.qrToken = :qrToken and t.deletedAt is null")
+    Optional<Long> findLiveIdByQrToken(String qrToken);
+
     @Query("select count(t) from DiningTable t where t.deletedAt is null")
     long countLive();
 

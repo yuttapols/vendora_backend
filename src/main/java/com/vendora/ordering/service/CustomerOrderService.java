@@ -7,6 +7,7 @@ import com.vendora.common.response.TimeCursor;
 import com.vendora.common.security.TokenHasher;
 import com.vendora.company.service.OrderingShop;
 import com.vendora.company.service.ShopOrderingService;
+import com.vendora.ordering.dto.BillView;
 import com.vendora.ordering.dto.MyOrderDto;
 import com.vendora.ordering.dto.OrderTrackingDto;
 import com.vendora.ordering.entity.Bill;
@@ -54,6 +55,15 @@ public class CustomerOrderService {
         Bill bill = bills.findById(order.getBillId()).orElseThrow();
         return new OrderTrackingDto(
                 views.orders(companyId, bill, List.of(order), actor).getFirst(), views.bill(shop, bill, null));
+    }
+
+    public BillView bill(long companyId, String billToken, OrderActor actor) {
+        if (!TokenHasher.isPublicToken(billToken)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        OrderingShop shop = shops.requireNotSuspended(companyId);
+        Bill bill = bills.findByPublicToken(billToken).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        return views.bill(shop, bill, views.orders(companyId, bill, orders.findByBill(bill.getId()), actor));
     }
 
     public CursorResponse<MyOrderDto> mine(long companyId, OrderActor actor, String cursor, int size) {

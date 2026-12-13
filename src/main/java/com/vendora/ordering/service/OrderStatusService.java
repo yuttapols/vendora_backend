@@ -25,6 +25,7 @@ import com.vendora.ordering.repository.OrderRepository;
 import com.vendora.ordering.repository.OrderRepository.Ref;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -121,6 +122,26 @@ public class OrderStatusService {
         return changed(companyId, staff, locked);
     }
 
+    // Frees a table whose bill will not be paid. Served and completed orders keep their status and their stock.
+    public void voidBill(long companyId, CurrentPrincipal staff, long billId, String reason) {
+        Bill bill = bills.lock(billId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        requireCancellable(bill);
+        Instant now = clock.instant();
+        List<Order> unfinished =
+                orders.lockOfBill(billId).stream().filter(o -> !o.isFinal()).toList();
+        stock.restore(companyId, unfinished.stream().map(Order::getId).toList(), staff.id());
+        unfinished.forEach(o -> o.cancel(reason, staff.id(), now));
+        rejectPending(companyId, bill, reason, staff.id());
+        bill.cancel(reason, now);
+        audit.record(
+                AuditAction.BILL_VOIDED,
+                companyId,
+                "BILL",
+                billId,
+                Map.of("cancelledOrders", unfinished.size(), "totalSatang", bill.getTotalSatang()));
+        publish(companyId, bill, BillEvent.Type.BILL_CLOSED);
+    }
+
     // BR-QA1. Someone else's order is "not found", so a forwarded link does not tell more than it shows.
     public void cancelByCustomer(long companyId, OrderActor actor, String orderToken) {
         if (!TokenHasher.isPublicToken(orderToken)) {
@@ -141,28 +162,36 @@ public class OrderStatusService {
     private void cancel(long companyId, Locked locked, String reason, Long staffId) {
         Bill bill = locked.bill();
         Order order = locked.order();
-        // BR-QA3: a paid bill must be voided first, and that gives the money back.
-        if (!bill.isOpen() || bill.getPaymentStatus() == BillPaymentStatus.PAID) {
-            throw new BusinessException(ErrorCode.BILL_NOT_OPEN);
-        }
+        requireCancellable(bill);
         Instant now = clock.instant();
         if (order.isStockDeducted()) {
-            stock.restore(companyId, order.getId(), staffId);
+            stock.restore(companyId, List.of(order.getId()), staffId);
         }
         order.cancel(reason, staffId, now);
         String cancelled =
                 messages.in(SupportedLocales.fromTag(order.getLocale()), "payment.rejectReason.orderCancelled");
-        if (bill.getPaymentStatus() == BillPaymentStatus.PENDING) {
-            payments.rejectPending(companyId, bill.getId(), cancelled, staffId);
-            bill.paymentRejected();
-            publish(companyId, bill, BillEvent.Type.PAYMENT_REJECTED);
-        }
+        rejectPending(companyId, bill, cancelled, staffId);
         if (order.getChannel() == OrderChannel.QUEUE) {
             bill.cancel(reason == null ? cancelled : reason, now);
             publish(companyId, bill, BillEvent.Type.BILL_CLOSED);
         } else {
             // The query flushes the cancelled order first, so it is no longer in the sum.
             bill.changeSubtotal(orders.sumOfBill(bill.getId()));
+        }
+    }
+
+    // BR-QA3: a paid bill must have its payment voided first, and that gives the money back.
+    private static void requireCancellable(Bill bill) {
+        if (!bill.isOpen() || bill.getPaymentStatus() == BillPaymentStatus.PAID) {
+            throw new BusinessException(ErrorCode.BILL_NOT_OPEN);
+        }
+    }
+
+    private void rejectPending(long companyId, Bill bill, String reason, Long staffId) {
+        if (bill.getPaymentStatus() == BillPaymentStatus.PENDING) {
+            payments.rejectPending(companyId, bill.getId(), reason, staffId);
+            bill.paymentRejected();
+            publish(companyId, bill, BillEvent.Type.PAYMENT_REJECTED);
         }
     }
 
