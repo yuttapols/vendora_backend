@@ -10,6 +10,7 @@ public record PricedOrder(List<Line> lines, long subtotalSatang) {
             String name,
             String nameEn,
             long unitPriceSatang,
+            Long fullUnitPriceSatang,
             long optionsTotalSatang,
             int quantity,
             long lineTotalSatang,

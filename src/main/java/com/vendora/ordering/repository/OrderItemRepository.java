@@ -27,6 +27,7 @@ public class OrderItemRepository {
             String name,
             String nameEn,
             long unitPriceSatang,
+            Long fullUnitPriceSatang,
             long optionsTotalSatang,
             int quantity,
             long lineTotalSatang,
@@ -50,8 +51,9 @@ public class OrderItemRepository {
         batch.batchUpdate(
                 """
                 INSERT INTO order_items (company_id, order_id, product_id, product_name, product_name_en,
-                                         unit_price_satang, options_total_satang, quantity, line_total_satang, note)
-                VALUES (:cid, :orderId, :productId, :name, :nameEn, :unitPrice, :optionsTotal, :quantity,
+                                         unit_price_satang, full_unit_price_satang, options_total_satang, quantity,
+                                         line_total_satang, note)
+                VALUES (:cid, :orderId, :productId, :name, :nameEn, :unitPrice, :fullUnitPrice, :optionsTotal, :quantity,
                         :lineTotal, :note)
                 """,
                 lines.stream()
@@ -62,6 +64,7 @@ public class OrderItemRepository {
                                 .addValue("name", l.name())
                                 .addValue("nameEn", l.nameEn(), Types.VARCHAR)
                                 .addValue("unitPrice", l.unitPriceSatang())
+                                .addValue("fullUnitPrice", l.fullUnitPriceSatang(), Types.BIGINT)
                                 .addValue("optionsTotal", l.optionsTotalSatang())
                                 .addValue("quantity", l.quantity())
                                 .addValue("lineTotal", l.lineTotalSatang())
@@ -119,8 +122,8 @@ public class OrderItemRepository {
                             rs.getLong("price_delta_satang")));
         });
         jdbc.sql("""
-                        SELECT id, order_id, product_name, product_name_en, unit_price_satang, options_total_satang,
-                               quantity, line_total_satang, note
+                        SELECT id, order_id, product_name, product_name_en, unit_price_satang, full_unit_price_satang,
+                               options_total_satang, quantity, line_total_satang, note
                           FROM order_items
                          WHERE company_id = :cid AND order_id = ANY(CAST(:ids AS bigint[]))
                          ORDER BY order_id, id
@@ -134,6 +137,7 @@ public class OrderItemRepository {
                             rs.getString("product_name"),
                             rs.getString("product_name_en"),
                             rs.getLong("unit_price_satang"),
+                            rs.getObject("full_unit_price_satang", Long.class),
                             rs.getLong("options_total_satang"),
                             rs.getInt("quantity"),
                             rs.getLong("line_total_satang"),

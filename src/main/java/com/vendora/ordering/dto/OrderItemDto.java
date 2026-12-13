@@ -7,6 +7,7 @@ public record OrderItemDto(
         String name,
         int quantity,
         long unitPriceSatang,
+        Long fullUnitPriceSatang,
         long optionsTotalSatang,
         long lineTotalSatang,
         String note,
