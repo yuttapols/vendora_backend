@@ -78,7 +78,7 @@ public class AdminPaymentService {
         List<String> wanted = statuses == null || statuses.isEmpty()
                 ? List.of(PENDING)
                 : statuses.stream().distinct().toList();
-        HistoryQuery.Search search = HistoryQuery.search(q);
+        HistoryQuery.Search search = HistoryQuery.search(q, ADMIN.equals(staff.role()));
         HistoryQuery.Range range = HistoryQuery.range(from, to, search != null, shops.timezone(companyId), clock);
         TimeCursor after = TimeCursor.decode(cursor);
         boolean oldestFirst = wanted.equals(List.of(PENDING));

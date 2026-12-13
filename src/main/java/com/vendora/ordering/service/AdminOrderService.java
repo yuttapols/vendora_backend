@@ -66,9 +66,10 @@ public class AdminOrderService {
             LocalDate to,
             String q,
             String cursor,
-            int size) {
+            int size,
+            CurrentPrincipal staff) {
         TimeCursor after = TimeCursor.decode(cursor);
-        HistoryQuery.Search search = HistoryQuery.search(q);
+        HistoryQuery.Search search = HistoryQuery.search(q, ADMIN.equals(staff.role()));
         HistoryQuery.Range range = from == null && to == null && search == null
                 ? null
                 : HistoryQuery.range(from, to, search != null, shops.timezone(companyId), clock);
