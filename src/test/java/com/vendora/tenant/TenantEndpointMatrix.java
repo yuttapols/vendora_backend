@@ -183,6 +183,8 @@ final class TenantEndpointMatrix {
         customer("POST", base + "/reset-password", Map.of("token", "x", "newPassword", "Latte2026z"));
         customer("GET", base + "/me", null);
         customer("PATCH", base + "/me", Map.of("displayName", "Hacked", "locale", "en"));
+        customer("PUT", base + "/me/phone", Map.of("phone", "0833333333", "currentPassword", "Latte2026z"));
+        customer("POST", base + "/me/password", Map.of("currentPassword", "Latte2026z", "newPassword", "Mocha2026z"));
     }
 
     private TenantEndpointMatrix() {}

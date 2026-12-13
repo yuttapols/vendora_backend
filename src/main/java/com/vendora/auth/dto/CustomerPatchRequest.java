@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-// Phone and email are not editable yet: changing them needs a verification flow.
+// The phone has its own endpoint that asks for the password. Email is not editable yet: it needs a verification flow.
 public record CustomerPatchRequest(
         @NotBlank(message = "{validation.required}") @Size(max = 60, message = "{validation.maxLength}")
         String displayName,

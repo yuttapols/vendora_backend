@@ -76,6 +76,24 @@ public class CustomerAccountService {
         customers.updatePassword(id, passwordHash, clock.instant());
     }
 
+    // checkedHash: the hash the current password was compared with, outside this transaction.
+    public void replacePassword(long id, String checkedHash, String passwordHash) {
+        requireStillValid(customers.replacePassword(id, checkedHash, passwordHash, clock.instant()));
+    }
+
+    public void changePhone(long id, String checkedHash, String phone) {
+        if (customers.existsByPhone(phone)) {
+            throw new BusinessException(ErrorCode.CUSTOMER_ALREADY_EXISTS);
+        }
+        requireStillValid(customers.updatePhone(id, checkedHash, phone, clock.instant()));
+    }
+
+    private static void requireStillValid(int updated) {
+        if (updated == 0) {
+            throw new BusinessException(ErrorCode.CURRENT_PASSWORD_WRONG);
+        }
+    }
+
     public CustomerAccount updateProfile(long id, String displayName, String locale) {
         Customer customer = customers.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         customer.changeProfile(displayName, locale);

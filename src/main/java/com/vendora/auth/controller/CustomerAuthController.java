@@ -1,5 +1,7 @@
 package com.vendora.auth.controller;
 
+import com.vendora.auth.dto.ChangePasswordRequest;
+import com.vendora.auth.dto.ChangePhoneRequest;
 import com.vendora.auth.dto.CustomerLoginRequest;
 import com.vendora.auth.dto.CustomerLoginResponse;
 import com.vendora.auth.dto.CustomerMeDto;
@@ -34,6 +36,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -157,6 +160,32 @@ public class CustomerAuthController {
         return ApiResponse.success(
                 auth.updateMe(SecurityUtils.current(), req.displayName(), req.locale()),
                 MessageKey.of("success.saved"));
+    }
+
+    // The limit also keeps a member from testing which phones are registered.
+    @PutMapping("/me/phone")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    @RateLimited(RateLimitRule.CUSTOMER_AUTH)
+    public ApiResponse<CustomerMeDto> changePhone(
+            @PathVariable String slug, @Valid @RequestBody ChangePhoneRequest req, HttpServletRequest request) {
+        return ApiResponse.success(
+                auth.changePhone(SecurityUtils.current(), req.phone(), req.currentPassword(), clientIp.info(request)),
+                MessageKey.of("success.saved"));
+    }
+
+    // Every other session ends; this device gets a new one, like a login.
+    @PostMapping("/me/password")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    @RateLimited(RateLimitRule.CUSTOMER_AUTH)
+    public ApiResponse<CustomerLoginResponse> changePassword(
+            @PathVariable String slug,
+            @Valid @RequestBody ChangePasswordRequest req,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        CustomerLoginResponse result = auth.changePassword(
+                SecurityUtils.current(), req.currentPassword(), req.newPassword(), clientIp.info(request));
+        return ApiResponse.success(
+                deliver(slug, result, isNative(request), response), MessageKey.of("success.password.changed"));
     }
 
     private CustomerLoginResponse deliver(
