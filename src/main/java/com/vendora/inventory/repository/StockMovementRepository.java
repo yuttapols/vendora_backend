@@ -11,6 +11,8 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -25,12 +27,21 @@ public class StockMovementRepository {
         this.jdbc = jdbc;
     }
 
+    // orderId is set for ORDER_ACCEPTED and ORDER_CANCELLED only, and userId is null for system changes.
     public long insert(
-            long cid, long productId, int change, int after, String reason, String note, Long userId, Instant at) {
+            long cid,
+            long productId,
+            int change,
+            int after,
+            String reason,
+            Long orderId,
+            String note,
+            Long userId,
+            Instant at) {
         return jdbc.sql("""
-                        INSERT INTO stock_movements (company_id, product_id, qty_change, qty_after, reason, note,
+                        INSERT INTO stock_movements (company_id, product_id, qty_change, qty_after, reason, order_id, note,
                                                      created_by_user_id, created_at)
-                        VALUES (:cid, :pid, :change, :after, :reason, :note, :userId, :at)
+                        VALUES (:cid, :pid, :change, :after, :reason, :orderId, :note, :userId, :at)
                         RETURNING id
                         """)
                 .param("cid", cid)
@@ -38,11 +49,28 @@ public class StockMovementRepository {
                 .param("change", change)
                 .param("after", after)
                 .param("reason", reason)
+                .param("orderId", orderId, Types.BIGINT)
                 .param("note", note, Types.VARCHAR)
                 .param("userId", userId, Types.BIGINT)
                 .param("at", at.atOffset(ZoneOffset.UTC))
                 .query(Long.class)
                 .single();
+    }
+
+    // What the order really took and has not given back yet, per product. The order lines may say something else:
+    // stock tracking can be switched on or off between accepting and cancelling.
+    public SortedMap<Long, Integer> takenByOrder(long cid, long orderId) {
+        SortedMap<Long, Integer> taken = new TreeMap<>();
+        jdbc.sql("""
+                        SELECT product_id, -SUM(qty_change) AS qty
+                          FROM stock_movements
+                         WHERE company_id = :cid AND order_id = :orderId
+                         GROUP BY product_id
+                        HAVING SUM(qty_change) < 0
+                        """).param("cid", cid).param("orderId", orderId).query(rs -> {
+            taken.put(rs.getLong("product_id"), rs.getInt("qty"));
+        });
+        return taken;
     }
 
     // Newest first; asks for one row more than limit so the caller knows whether a next page exists.

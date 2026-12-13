@@ -84,7 +84,7 @@ public class StockService {
         Level level = levels.change(companyId, productId, delta).orElseThrow(() -> whyNot(companyId, productId));
         int after = level.qtyAfter();
         long movementId = movements.insert(
-                companyId, productId, delta, after, req.type(), req.note(), actor.id(), clock.instant());
+                companyId, productId, delta, after, req.type(), null, req.note(), actor.id(), clock.instant());
         if ((after == 0) != (after - delta == 0)) {
             menu.invalidateAfterCommit(companyId);
         }

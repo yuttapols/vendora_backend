@@ -2,6 +2,7 @@ package com.vendora.loyalty.service;
 
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.event.CustomerRegistered;
 import com.vendora.loyalty.entity.Customer;
 import com.vendora.loyalty.mapper.CustomerMapper;
 import com.vendora.loyalty.model.CustomerAccount;
@@ -10,6 +11,7 @@ import java.time.Clock;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,15 +22,18 @@ public class CustomerAccountService {
 
     private final CustomerRepository customers;
     private final CustomerMapper mapper;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public CustomerAccountService(CustomerRepository customers, CustomerMapper mapper, Clock clock) {
+    public CustomerAccountService(
+            CustomerRepository customers, CustomerMapper mapper, ApplicationEventPublisher events, Clock clock) {
         this.customers = customers;
         this.mapper = mapper;
+        this.events = events;
         this.clock = clock;
     }
 
-    // guestId links earlier guest orders (BR-U7); orders arrive in Iteration 3.
+    // guestId links earlier guest orders of this device (BR-U7): the ordering module listens in this transaction.
     public CustomerAccount register(
             String phone,
             String email,
@@ -39,8 +44,10 @@ public class CustomerAccountService {
         if ((phone != null && customers.existsByPhone(phone)) || (email != null && customers.existsByEmail(email))) {
             throw new BusinessException(ErrorCode.CUSTOMER_ALREADY_EXISTS);
         }
-        return mapper.toAccount(
-                customers.saveAndFlush(Customer.register(phone, email, passwordHash, displayName, locale)));
+        Customer customer = customers.saveAndFlush(Customer.register(phone, email, passwordHash, displayName, locale));
+        guestId.ifPresent(
+                id -> events.publishEvent(new CustomerRegistered(customer.getCompanyId(), customer.getId(), id)));
+        return mapper.toAccount(customer);
     }
 
     // An identifier with @ is an email, anything else a phone number.

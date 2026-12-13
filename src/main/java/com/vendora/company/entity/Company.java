@@ -258,6 +258,14 @@ public class Company extends BaseEntity {
         return queuePrefix;
     }
 
+    public void setQueuePrefix(String queuePrefix) {
+        this.queuePrefix = queuePrefix;
+    }
+
+    public void setTableOrderRequiresOpenBill(boolean tableOrderRequiresOpenBill) {
+        this.tableOrderRequiresOpenBill = tableOrderRequiresOpenBill;
+    }
+
     public boolean isTableOrderRequiresOpenBill() {
         return tableOrderRequiresOpenBill;
     }
