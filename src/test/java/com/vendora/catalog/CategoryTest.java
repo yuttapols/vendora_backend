@@ -57,7 +57,7 @@ class CategoryTest extends CatalogTestSupport {
     void create_duplicateNameIgnoringCase_conflict_andMenuNotInvalidated() {
         category(shopA, "Coffee");
         expectError(call(HttpMethod.POST, ownerA, BASE, Map.of("name", "COFFEE")), 409, "ER-003-002");
-        assertThat(menuVersion(shopA)).isNull();
+        assertThat(menuVersion(shopA)).isEqualTo("0");
     }
 
     @Test

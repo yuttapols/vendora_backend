@@ -95,6 +95,10 @@ public enum ErrorCode {
     STOCK_NOT_TRACKED(
             "ER-003-007", HttpStatus.CONFLICT, "Stock adjustment requested for a product without stock tracking"),
     STOCK_OUT_OF_RANGE("ER-003-008", HttpStatus.CONFLICT, "Stock after adjustment would be below 0 or above 1,000,000"),
+    CATALOG_LIMIT_REACHED(
+            "ER-003-009",
+            HttpStatus.CONFLICT,
+            "Shop has reached the maximum number of categories, products, option groups or options"),
     ORDER_INVALID_STATUS("ER-004-001", HttpStatus.CONFLICT, "Action is not allowed in the order's current status"),
     ORDER_TOO_MANY_ITEMS("ER-004-002", HttpStatus.BAD_REQUEST, "Order contains more than 50 line items"),
     BILL_NOT_PAID("ER-004-003", HttpStatus.CONFLICT, "Action requires the bill to be paid first"),

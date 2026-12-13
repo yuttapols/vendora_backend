@@ -52,7 +52,10 @@ public record VendoraProperties(
             String cloudinaryUrl,
             @Min(1) long logoMaxBytes,
             @Min(1) long productMaxBytes,
-            @Min(1) long slipMaxBytes) {
+            @Min(1) long slipMaxBytes,
+            // Upload preset of the Cloudinary account (design §8 Q13); the name must exist there before G5.
+            @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{1,64}")
+            String productPreset) {
 
         @Override
         public String toString() {

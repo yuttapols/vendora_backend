@@ -25,6 +25,8 @@ public class FakeImageStorage implements ImageStorage {
     public String forceType;
     public long misplacedPublic;
     public long misplacedPrivate;
+    // Runs inside upload(), after the file is "stored": lets a test change the database mid-upload.
+    public Runnable duringUpload;
 
     public synchronized void reset() {
         uploads.clear();
@@ -36,6 +38,7 @@ public class FakeImageStorage implements ImageStorage {
         forceType = null;
         misplacedPublic = 0;
         misplacedPrivate = 0;
+        duringUpload = null;
     }
 
     @Override
@@ -56,6 +59,9 @@ public class FakeImageStorage implements ImageStorage {
         uploads.add(spec);
         String publicId = UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         stored.put(publicId, content);
+        if (duringUpload != null) {
+            duringUpload.run();
+        }
         return new UploadResult(
                 publicId,
                 forceType != null ? forceType : spec.type(),

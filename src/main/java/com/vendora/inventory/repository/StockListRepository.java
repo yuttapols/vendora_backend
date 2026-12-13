@@ -18,31 +18,36 @@ public class StockListRepository {
         this.jdbc = jdbc;
     }
 
-    public List<StockItemDto> page(long cid, boolean lowOnly, String q, int limit, long offset) {
+    // A list row and the image it points at; the image id never leaves the server.
+    public record Row(StockItemDto item, Long imageId) {}
+
+    public List<Row> page(long cid, boolean lowOnly, String q, int limit, long offset) {
         Map<String, Object> params = new HashMap<>();
         String where = where(cid, lowOnly, q, params);
         params.put("limit", limit);
         params.put("offset", offset);
         return jdbc.sql("""
                         SELECT p.id, p.name, p.name_en, p.category_id, p.is_available, p.stock_qty,
-                               p.low_stock_threshold
+                               p.low_stock_threshold, p.image_id
                           FROM products p
                         """ + where + " ORDER BY p.name, p.id LIMIT :limit OFFSET :offset")
                 .params(params)
                 .query((rs, n) -> {
                     int qty = rs.getInt("stock_qty");
                     int threshold = rs.getInt("low_stock_threshold");
-                    return new StockItemDto(
-                            rs.getLong("id"),
-                            rs.getString("name"),
-                            rs.getString("name_en"),
-                            rs.getLong("category_id"),
-                            null,
-                            rs.getBoolean("is_available"),
-                            qty,
-                            threshold,
-                            qty <= threshold,
-                            qty == 0);
+                    return new Row(
+                            new StockItemDto(
+                                    rs.getLong("id"),
+                                    rs.getString("name"),
+                                    rs.getString("name_en"),
+                                    rs.getLong("category_id"),
+                                    null,
+                                    rs.getBoolean("is_available"),
+                                    qty,
+                                    threshold,
+                                    qty <= threshold,
+                                    qty == 0),
+                            rs.getObject("image_id", Long.class));
                 })
                 .list();
     }

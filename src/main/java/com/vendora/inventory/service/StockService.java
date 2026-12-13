@@ -1,6 +1,7 @@
 package com.vendora.inventory.service;
 
 import com.vendora.catalog.service.MenuCache;
+import com.vendora.catalog.service.ProductThumbnails;
 import com.vendora.catalog.service.StockLevels;
 import com.vendora.catalog.service.StockLevels.Level;
 import com.vendora.catalog.service.StockLevels.State;
@@ -19,6 +20,7 @@ import com.vendora.inventory.repository.StockMovementRepository;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,7 @@ public class StockService {
     private final StockListRepository list;
     private final ShopDirectory shops;
     private final MenuCache menu;
+    private final ProductThumbnails thumbnails;
     private final Clock clock;
 
     public StockService(
@@ -42,19 +45,30 @@ public class StockService {
             StockListRepository list,
             ShopDirectory shops,
             MenuCache menu,
+            ProductThumbnails thumbnails,
             Clock clock) {
         this.levels = levels;
         this.movements = movements;
         this.list = list;
         this.shops = shops;
         this.menu = menu;
+        this.thumbnails = thumbnails;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public PageResponse<StockItemDto> list(long companyId, boolean lowOnly, String q, int page, int size) {
+        List<StockListRepository.Row> rows = list.page(companyId, lowOnly, q, size, (long) page * size);
+        Map<Long, String> urls = thumbnails.of(
+                companyId,
+                rows.stream()
+                        .map(StockListRepository.Row::imageId)
+                        .filter(Objects::nonNull)
+                        .toList());
         return new PageResponse<>(
-                list.page(companyId, lowOnly, q, size, (long) page * size),
+                rows.stream()
+                        .map(r -> r.imageId() == null ? r.item() : r.item().withThumbnail(urls.get(r.imageId())))
+                        .toList(),
                 page,
                 size,
                 list.count(companyId, lowOnly, q));

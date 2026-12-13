@@ -17,10 +17,14 @@ import com.vendora.common.error.ErrorCode;
 import com.vendora.common.error.InvalidFieldsException;
 import com.vendora.common.error.InvalidFieldsException.InvalidField;
 import com.vendora.common.response.PageResponse;
+import com.vendora.image.model.ProductImageUrls;
+import com.vendora.image.service.ImageService;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +40,8 @@ public class ProductService {
     private final OptionGroupService optionGroups;
     private final ProductMapper mapper;
     private final MenuCache menu;
+    private final CatalogLimitGuard limits;
+    private final ImageService images;
     private final Clock clock;
 
     public ProductService(
@@ -45,6 +51,8 @@ public class ProductService {
             OptionGroupService optionGroups,
             ProductMapper mapper,
             MenuCache menu,
+            CatalogLimitGuard limits,
+            ImageService images,
             Clock clock) {
         this.products = products;
         this.categories = categories;
@@ -52,13 +60,29 @@ public class ProductService {
         this.optionGroups = optionGroups;
         this.mapper = mapper;
         this.menu = menu;
+        this.limits = limits;
+        this.images = images;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ProductDto> list(long companyId, ProductFilter filter, String sort, int page, int size) {
         String orderBy = ProductSort.orderBy(sort);
-        List<ProductDto> items = queries.products(companyId, filter, orderBy, size, (long) page * size);
+        List<CatalogQueries.ProductRow> rows = queries.products(companyId, filter, orderBy, size, (long) page * size);
+        Map<Long, ProductImageUrls> urls = images.productUrls(
+                companyId,
+                rows.stream()
+                        .map(CatalogQueries.ProductRow::imageId)
+                        .filter(Objects::nonNull)
+                        .toList());
+        List<ProductDto> items = rows.stream()
+                .map(r -> {
+                    ProductImageUrls u = r.imageId() == null
+                            ? ProductImageUrls.NONE
+                            : urls.getOrDefault(r.imageId(), ProductImageUrls.NONE);
+                    return r.dto().withImage(u.imageUrl(), u.thumbnailUrl());
+                })
+                .toList();
         return new PageResponse<>(items, page, size, queries.countProducts(companyId, filter));
     }
 
@@ -73,6 +97,12 @@ public class ProductService {
             OptionGroupService.validate(req.optionGroups(), "optionGroups");
         }
         requireLiveCategory(req.categoryId());
+        List<com.vendora.catalog.dto.OptionGroupRequest> groups =
+                req.optionGroups() == null ? List.of() : req.optionGroups();
+        limits.addProduct(
+                companyId,
+                groups.size(),
+                groups.stream().mapToInt(g -> g.options().size()).sum());
         Product product = products.saveAndFlush(Product.create(fields(req)));
         if (req.optionGroups() != null) {
             optionGroups.createFor(product.getId(), req.optionGroups());
@@ -112,7 +142,12 @@ public class ProductService {
     public void delete(long companyId, long id) {
         Product product = live(id);
         product.delete(clock.instant());
+        Long image = product.changeImage(null);
         products.flush();
+        queries.deleteOptionGroupsOf(companyId, List.of(id), clock.instant());
+        if (image != null) {
+            images.releaseProductImages(companyId, List.of(image));
+        }
         menu.invalidateAfterCommit(companyId);
     }
 
@@ -136,7 +171,13 @@ public class ProductService {
         int affected = switch (req.action()) {
             case "ACTIVATE" -> queries.setAvailable(companyId, live, true, now);
             case "DEACTIVATE" -> queries.setAvailable(companyId, live, false, now);
-            case "DELETE" -> queries.deleteProducts(companyId, live, now);
+            case "DELETE" -> {
+                List<Long> released = queries.imageIds(companyId, live);
+                int deleted = queries.deleteProducts(companyId, live, now);
+                queries.deleteOptionGroupsOf(companyId, live, now);
+                images.releaseProductImages(companyId, released);
+                yield deleted;
+            }
             case "MOVE" -> queries.moveProducts(companyId, live, req.categoryId(), now);
             default -> throw new IllegalArgumentException("Unknown bulk action " + req.action());
         };

@@ -111,6 +111,7 @@ vendora:
     logo-max-bytes: 5242880
     product-max-bytes: 5242880
     slip-max-bytes: 2097152
+    product-preset: ${CLOUDINARY_PRODUCT_PRESET:vendora_product}
     orphan-retry-interval: PT5M
     privacy-audit-cron: "0 30 3 * * *"
   mail.from: ${MAIL_FROM}

@@ -44,6 +44,19 @@ class CloudinaryImageStorageTest {
                 .isEqualTo("c_limit,fl_force_strip,h_2000,w_2000");
     }
 
+    // BR-P6: product originals are capped at 1600 px and lose EXIF/GPS the same way as logos.
+    @Test
+    void uploadOptions_product_limitsTo1600AndStripsMetadata() {
+        UploadSpec product = new UploadSpec("vendora_product", "vendora/dev/public/9/products", "upload", 1600);
+        assertThat(CloudinaryImageStorage.uploadOptions(product))
+                .containsEntry("upload_preset", "vendora_product")
+                .containsEntry("type", "upload");
+        assertThat(((Transformation<?>)
+                                CloudinaryImageStorage.uploadOptions(product).get("transformation"))
+                        .generate())
+                .isEqualTo("c_limit,fl_force_strip,h_1600,w_1600");
+    }
+
     // Every cloudinary.uploader() call builds an HTTP client that is never closed.
     @Test
     void reusesOneUploader() {

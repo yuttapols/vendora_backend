@@ -79,6 +79,13 @@ public class Product extends TenantScopedEntity {
         this.available = available;
     }
 
+    // Returns the image id this product pointed at before, or null.
+    public Long changeImage(Long newImageId) {
+        Long old = imageId;
+        imageId = newImageId;
+        return old;
+    }
+
     public void delete(Instant now) {
         deletedAt = now;
     }

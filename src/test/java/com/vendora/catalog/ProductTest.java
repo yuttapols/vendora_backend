@@ -353,7 +353,7 @@ class ProductTest extends CatalogTestSupport {
         assertThat(count("products WHERE deleted_at IS NULL AND is_available AND version = 0"))
                 .isEqualTo(2);
         assertThat(count("products WHERE category_id = " + coffee)).isEqualTo(1);
-        assertThat(menuVersion(shopA)).isNull();
+        assertThat(menuVersion(shopA)).isEqualTo("0");
     }
 
     @Test

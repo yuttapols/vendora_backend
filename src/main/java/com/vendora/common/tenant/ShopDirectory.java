@@ -12,6 +12,9 @@ public class ShopDirectory {
 
     public record ShopBasics(String name, String defaultLocale) {}
 
+    // What the storefront needs to decide whether a shop may be shown at all.
+    public record ShopVisibility(boolean published, CompanyStatus status, String defaultLocale) {}
+
     private final JdbcClient jdbc;
 
     public ShopDirectory(JdbcClient jdbc) {
@@ -22,6 +25,17 @@ public class ShopDirectory {
         return jdbc.sql("SELECT name, default_locale FROM companies WHERE id = :id")
                 .param("id", companyId)
                 .query((rs, n) -> new ShopBasics(rs.getString("name"), rs.getString("default_locale")))
+                .optional()
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    }
+
+    public ShopVisibility visibility(long companyId) {
+        return jdbc.sql("SELECT is_published, status, default_locale FROM companies WHERE id = :id")
+                .param("id", companyId)
+                .query((rs, n) -> new ShopVisibility(
+                        rs.getBoolean("is_published"),
+                        CompanyStatus.valueOf(rs.getString("status")),
+                        rs.getString("default_locale")))
                 .optional()
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     }

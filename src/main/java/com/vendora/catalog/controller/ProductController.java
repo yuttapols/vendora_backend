@@ -7,18 +7,22 @@ import com.vendora.catalog.dto.BulkResult;
 import com.vendora.catalog.dto.OptionGroupsRequest;
 import com.vendora.catalog.dto.ProductDto;
 import com.vendora.catalog.dto.ProductFilter;
+import com.vendora.catalog.dto.ProductImageDto;
 import com.vendora.catalog.dto.ProductRequest;
 import com.vendora.catalog.service.OptionGroupService;
+import com.vendora.catalog.service.ProductImageService;
 import com.vendora.catalog.service.ProductService;
 import com.vendora.common.response.ApiResponse;
 import com.vendora.common.response.MessageKey;
 import com.vendora.common.response.PageResponse;
+import com.vendora.common.security.SecurityUtils;
 import com.vendora.common.tenant.TenantContext;
 import com.vendora.common.web.Text;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/admin/catalog/products")
@@ -38,10 +43,12 @@ public class ProductController {
 
     private final ProductService products;
     private final OptionGroupService optionGroups;
+    private final ProductImageService images;
 
-    public ProductController(ProductService products, OptionGroupService optionGroups) {
+    public ProductController(ProductService products, OptionGroupService optionGroups, ProductImageService images) {
         this.products = products;
         this.optionGroups = optionGroups;
+        this.images = images;
     }
 
     @GetMapping
@@ -98,6 +105,15 @@ public class ProductController {
             @PathVariable Long id, @Valid @RequestBody OptionGroupsRequest body) {
         return ApiResponse.success(
                 optionGroups.replace(TenantContext.require(), id, body.version(), body.groups()),
+                MessageKey.of("success.saved"));
+    }
+
+    // ADMIN_COMPANY only (class level). The file type is decided by its bytes, never by name or Content-Type.
+    @PostMapping(path = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<ProductImageDto> image(
+            @PathVariable Long id, @RequestParam(name = "file", required = false) MultipartFile file) {
+        return ApiResponse.success(
+                images.change(TenantContext.require(), SecurityUtils.current(), id, file),
                 MessageKey.of("success.saved"));
     }
 

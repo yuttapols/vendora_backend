@@ -104,6 +104,7 @@ final class TenantEndpointMatrix {
         notFound(
                 "PATCH", products + "/{id}/availability", Map.of("available", false), s -> new Object[] {s.productB()});
         notFound("DELETE", products + "/{id}", null, s -> new Object[] {s.productB()});
+        notFound("POST", products + "/{id}/image", logoUpload(), s -> new Object[] {s.productB()});
         notFound("PUT", products + "/{id}/option-groups", Map.of("version", 0, "groups", List.of()), s ->
                 new Object[] {s.productB()});
     }

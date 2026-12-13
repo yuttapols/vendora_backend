@@ -7,6 +7,7 @@ import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.image.model.ImageKind;
 import com.vendora.image.model.ImageRef;
 import com.vendora.image.model.LogoUrls;
+import com.vendora.image.model.ProductImageUrls;
 import com.vendora.image.model.SlipContent;
 import com.vendora.image.repository.ImageRepository;
 import com.vendora.image.repository.OrphanImageRepository.Orphan;
@@ -14,6 +15,9 @@ import com.vendora.image.storage.ImageStorage;
 import com.vendora.image.storage.ImageStorageException;
 import com.vendora.image.storage.UploadResult;
 import com.vendora.image.storage.UploadSpec;
+import java.util.Collection;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -36,6 +40,7 @@ public class ImageService {
     private final ImageUrls urls;
     private final TransactionTemplate tx;
     private final String env;
+    private final String productPreset;
 
     public ImageService(
             ImageValidator validator,
@@ -52,6 +57,7 @@ public class ImageService {
         this.urls = urls;
         this.tx = tx;
         this.env = props.images().env();
+        this.productPreset = props.images().productPreset();
     }
 
     @Transactional(propagation = Propagation.NEVER)
@@ -93,11 +99,45 @@ public class ImageService {
                 .orElseGet(() -> new LogoUrls(null, null));
     }
 
+    // One query for any number of products. Ids that are not product images of this shop are left out.
+    public Map<Long, ProductImageUrls> productUrls(long companyId, Collection<Long> imageIds) {
+        if (imageIds.isEmpty()) {
+            return Map.of();
+        }
+        return images.findAll(companyId, imageIds, ImageKind.PRODUCT).stream()
+                .collect(Collectors.toMap(ImageRef::id, this::productUrls));
+    }
+
+    public ProductImageUrls productUrls(long companyId, Long imageId) {
+        if (imageId == null) {
+            return ProductImageUrls.NONE;
+        }
+        return images.find(companyId, imageId, ImageKind.PRODUCT)
+                .map(this::productUrls)
+                .orElse(ProductImageUrls.NONE);
+    }
+
+    // For a product that is being deleted: the caller has already cleared products.image_id in this transaction.
+    // The file is queued in orphan_images and OrphanImageJob deletes it once the transaction has committed.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseProductImages(long companyId, Collection<Long> imageIds) {
+        for (Long id : imageIds) {
+            images.delete(companyId, id, ImageKind.PRODUCT)
+                    .ifPresent(o -> cleaner.register(companyId, o.publicId(), o.type()));
+        }
+    }
+
+    private ProductImageUrls productUrls(ImageRef i) {
+        return new ProductImageUrls(
+                urls.product(i.publicId(), i.version(), 1200), urls.product(i.publicId(), i.version(), 400));
+    }
+
     private ImageRef replace(
             ImageKind kind, long companyId, CurrentPrincipal actor, MultipartFile file, ImageAttacher attacher) {
         ValidImage valid = validator.validate(kind, file);
-        UploadSpec spec = new UploadSpec(
-                kind.preset(), ImageFolders.of(env, kind, companyId), kind.deliveryType(), kind.maxEdge());
+        String preset = kind == ImageKind.PRODUCT ? productPreset : kind.preset();
+        UploadSpec spec =
+                new UploadSpec(preset, ImageFolders.of(env, kind, companyId), kind.deliveryType(), kind.maxEdge());
         UploadResult uploaded = upload(valid.bytes(), spec);
         if (!spec.type().equals(uploaded.type()) || !spec.assetFolder().equals(uploaded.assetFolder())) {
             discard(companyId, uploaded);

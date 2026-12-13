@@ -30,6 +30,10 @@ public abstract class CatalogTestSupport extends AbstractIntegrationTest {
         ownerA = auth.staffToken(ownerAId);
         employeeA = auth.staffToken(employeeAId);
         ownerB = auth.staffToken(TestDataFactory.staff(jdbc, shopB, "owner@b.test", "ADMIN_COMPANY"));
+        // A missing menu version starts from the clock (fix-plan-B §4.3); starting both shops at 0 lets tests
+        // count bumps exactly.
+        redis.opsForValue().set("c:" + shopA + ":menu:ver", "0", java.time.Duration.ofHours(24));
+        redis.opsForValue().set("c:" + shopB + ":menu:ver", "0", java.time.Duration.ofHours(24));
     }
 
     protected long category(long shop, String name) {
