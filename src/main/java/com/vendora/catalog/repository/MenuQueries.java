@@ -24,6 +24,7 @@ public class MenuQueries {
             String description,
             String descriptionEn,
             long priceSatang,
+            Long fullPriceSatang,
             Long imageId,
             boolean available,
             boolean trackStock,
@@ -53,7 +54,8 @@ public class MenuQueries {
     public List<ProductRow> products(long cid) {
         List<ProductRow> rows = jdbc.sql("""
                         SELECT c.id AS category_id, c.name AS category_name, c.name_en AS category_name_en,
-                               p.id, p.name, p.name_en, p.description, p.description_en, p.price_satang, p.image_id,
+                               p.id, p.name, p.name_en, p.description, p.description_en, p.price_satang,
+                               p.full_price_satang, p.image_id,
                                p.is_available, p.track_stock, p.stock_qty
                           FROM categories c
                           JOIN products p
@@ -74,6 +76,7 @@ public class MenuQueries {
                         rs.getString("description"),
                         rs.getString("description_en"),
                         rs.getLong("price_satang"),
+                        rs.getObject("full_price_satang", Long.class),
                         rs.getObject("image_id", Long.class),
                         rs.getBoolean("is_available"),
                         rs.getBoolean("track_stock"),
