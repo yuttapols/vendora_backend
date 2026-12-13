@@ -112,20 +112,29 @@ public class CompanySettingsService {
     }
 
     public OrderingSettingsDto ordering(long companyId) {
-        return new OrderingSettingsDto(company(companyId).isEmployeeCanAdjustStock());
+        return ordering(company(companyId));
     }
 
-    // Stock adjust reads the flag from the DB each time, so it applies from the next request.
+    // Read from the DB on every order and stock change, so it applies from the next request.
     @Transactional
     public OrderingSettingsDto updateOrdering(long companyId, OrderingSettingsDto dto) {
         Company company = company(companyId);
-        boolean before = company.isEmployeeCanAdjustStock();
+        OrderingSettingsDto before = ordering(company);
         company.setEmployeeCanAdjustStock(dto.employeeCanAdjustStock());
-        auditChange(
-                companyId,
-                "ordering",
-                before == dto.employeeCanAdjustStock() ? List.of() : List.of("employeeCanAdjustStock"));
-        return dto;
+        if (dto.queuePrefix() != null) {
+            company.setQueuePrefix(dto.queuePrefix());
+        }
+        if (dto.tableOrderRequiresOpenBill() != null) {
+            company.setTableOrderRequiresOpenBill(dto.tableOrderRequiresOpenBill());
+        }
+        OrderingSettingsDto after = ordering(company);
+        auditChange(companyId, "ordering", ChangedFields.between(before, after));
+        return after;
+    }
+
+    private static OrderingSettingsDto ordering(Company c) {
+        return new OrderingSettingsDto(
+                c.isEmployeeCanAdjustStock(), c.getQueuePrefix(), c.isTableOrderRequiresOpenBill());
     }
 
     public PaymentSettingsDto payment(long companyId) {
