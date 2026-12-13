@@ -59,6 +59,7 @@ public class OrderQueries {
         StringBuilder sql = new StringBuilder("""
                 SELECT o.id, o.version, o.bill_id, o.channel, o.queue_no, t.name AS table_name, o.round_no, o.status,
                        o.guest_name, o.subtotal_satang, b.payment_status, b.preferred_payment_method, o.placed_at,
+                       o.accepted_at, o.ready_at, o.finished_at, o.note,
                 """).append(ITEM_COUNT).append("""
                   FROM orders o
                   JOIN bills b ON b.company_id = o.company_id AND b.id = o.bill_id
@@ -92,8 +93,18 @@ public class OrderQueries {
                         rs.getInt("item_count"),
                         rs.getString("payment_status"),
                         rs.getString("preferred_payment_method"),
-                        rs.getObject("placed_at", OffsetDateTime.class).toInstant()))
+                        rs.getObject("placed_at", OffsetDateTime.class).toInstant(),
+                        instant(rs, "accepted_at"),
+                        instant(rs, "ready_at"),
+                        instant(rs, "finished_at"),
+                        rs.getString("note"),
+                        List.of()))
                 .list();
+    }
+
+    private static java.time.Instant instant(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime at = rs.getObject(column, OffsetDateTime.class);
+        return at == null ? null : at.toInstant();
     }
 
     // A member sees the member's orders; a guest sees this device's orders that no member owns.
