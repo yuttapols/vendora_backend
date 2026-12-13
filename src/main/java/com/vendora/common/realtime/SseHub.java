@@ -1,5 +1,6 @@
 package com.vendora.common.realtime;
 
+import com.vendora.common.config.VendoraProperties;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
 import com.vendora.common.error.ServiceUnavailableException;
@@ -9,6 +10,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,7 +24,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-// Open event streams of this process, by bill (design ITER3 §7). One API instance, so no Redis pub/sub.
+// Open event streams of this process, by bill (design ITER3 §7) and by shop for the back office (design ITER4 §4).
+// One API instance, so no Redis pub/sub.
 // Its lifecycle phase is the default one, which stops before the web server's graceful shutdown: an open stream
 // would otherwise hold every deploy for the full shutdown timeout.
 @Component
@@ -31,28 +34,50 @@ public class SseHub implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(SseHub.class);
 
     private static final int MAX_STREAMS = 500;
-    private static final int MAX_PER_BILL = 20;
+    // Per bill and per shop: tablets and tabs of one shop, or phones at one table.
+    private static final int MAX_PER_KEY = 20;
     // Every customer on the shop's Wi-Fi shares one address.
     private static final int MAX_PER_IP = 100;
     private static final long RETRY_AFTER_SECONDS = 30;
-    private static final long STREAM_TIMEOUT_MS = Duration.ofMinutes(30).toMillis();
+    private static final long BILL_STREAM_TIMEOUT_MS = Duration.ofMinutes(30).toMillis();
     private static final String READY = "ready";
 
-    private record BillKey(long companyId, long billId) {}
+    private sealed interface Key permits BillKey, ShopKey {}
+
+    private record BillKey(long companyId, long billId) implements Key {}
+
+    // Every event of the shop, whatever the bill.
+    private record ShopKey(long companyId) implements Key {}
 
     // Guarded by this; never held while writing to a client.
-    private final Map<BillKey, Set<Stream>> byBill = new HashMap<>();
+    private final Map<Key, Set<Stream>> byKey = new HashMap<>();
     private final Map<String, Integer> byIp = new HashMap<>();
     private int total;
+    private int shopStreams;
 
     private final ExecutorService writers = Executors.newVirtualThreadPerTaskExecutor();
+    // A back office stream ends with the access token's lifetime, so a disabled employee or a suspended shop is
+    // gone as soon as the token would be; the client reconnects with its current token.
+    private final long shopStreamTimeoutMs;
     private volatile boolean running;
     private volatile boolean stopped;
+
+    public SseHub(VendoraProperties props) {
+        this.shopStreamTimeoutMs = props.security().jwt().accessTtl().toMillis();
+    }
 
     // Both ids must come from the database, after the token check. Call it without a transaction: the stream lives
     // for minutes and must not keep a connection.
     public SseEmitter open(long companyId, long billId, String ip) {
-        Stream stream = new Stream(new BillKey(companyId, billId), ip);
+        return open(new Stream(new BillKey(companyId, billId), ip, BILL_STREAM_TIMEOUT_MS));
+    }
+
+    // companyId must come from TenantContext (the staff token), never from the request. Same rules as open().
+    public SseEmitter openShop(long companyId, String ip) {
+        return open(new Stream(new ShopKey(companyId), ip, shopStreamTimeoutMs));
+    }
+
+    private SseEmitter open(Stream stream) {
         register(stream);
         stream.emitter.onCompletion(() -> remove(stream));
         stream.emitter.onError(e -> remove(stream));
@@ -64,9 +89,12 @@ public class SseHub implements SmartLifecycle {
         return stream.emitter;
     }
 
+    // Published after commit by BillEvents, so a stream never hears of a change that was rolled back. Only the
+    // streams of the event's own bill and own shop get it.
     @EventListener
     void on(BillEvent event) {
-        for (Stream stream : streamsOf(new BillKey(event.companyId(), event.billId()))) {
+        for (Stream stream :
+                streamsOf(new BillKey(event.companyId(), event.billId()), new ShopKey(event.companyId()))) {
             stream.signal(event.type().wireName());
         }
     }
@@ -83,37 +111,56 @@ public class SseHub implements SmartLifecycle {
         if (stopped) {
             throw new ServiceUnavailableException("Event streams are shutting down", null);
         }
-        Set<Stream> ofBill = byBill.get(stream.key);
+        Set<Stream> ofKey = byKey.get(stream.key);
+        int onKey = ofKey == null ? 0 : ofKey.size();
         int onIp = byIp.getOrDefault(stream.ip, 0);
-        if (total >= MAX_STREAMS || onIp >= MAX_PER_IP || (ofBill != null && ofBill.size() >= MAX_PER_BILL)) {
-            log.warn("Event stream refused: {} open, {} on this address", total, onIp);
+        if (total >= MAX_STREAMS || onIp >= MAX_PER_IP || onKey >= MAX_PER_KEY) {
+            // Counts only: no ids, names or addresses in the log.
+            log.warn(
+                    "Event stream refused: {} open ({} shop, {} bill), {} on this address, {} on this {}",
+                    total,
+                    shopStreams,
+                    total - shopStreams,
+                    onIp,
+                    onKey,
+                    stream.key instanceof ShopKey ? "shop" : "bill");
             throw new BusinessException(ErrorCode.RATE_LIMITED, Map.of("retryAfterSeconds", RETRY_AFTER_SECONDS));
         }
-        byBill.computeIfAbsent(stream.key, k -> new HashSet<>()).add(stream);
+        byKey.computeIfAbsent(stream.key, k -> new HashSet<>()).add(stream);
         byIp.merge(stream.ip, 1, Integer::sum);
         total++;
+        if (stream.key instanceof ShopKey) {
+            shopStreams++;
+        }
     }
 
     // Safe to call more than once for the same stream.
     private synchronized void remove(Stream stream) {
-        Set<Stream> ofBill = byBill.get(stream.key);
-        if (ofBill == null || !ofBill.remove(stream)) {
+        Set<Stream> ofKey = byKey.get(stream.key);
+        if (ofKey == null || !ofKey.remove(stream)) {
             return;
         }
-        if (ofBill.isEmpty()) {
-            byBill.remove(stream.key);
+        if (ofKey.isEmpty()) {
+            byKey.remove(stream.key);
         }
         byIp.computeIfPresent(stream.ip, (ip, n) -> n == 1 ? null : n - 1);
         total--;
+        if (stream.key instanceof ShopKey) {
+            shopStreams--;
+        }
     }
 
-    private synchronized List<Stream> streamsOf(BillKey key) {
-        return List.copyOf(byBill.getOrDefault(key, Set.of()));
+    private synchronized List<Stream> streamsOf(Key... keys) {
+        List<Stream> streams = new ArrayList<>();
+        for (Key key : keys) {
+            streams.addAll(byKey.getOrDefault(key, Set.of()));
+        }
+        return streams;
     }
 
     private synchronized List<Stream> all() {
         List<Stream> streams = new ArrayList<>(total);
-        byBill.values().forEach(streams::addAll);
+        byKey.values().forEach(streams::addAll);
         return streams;
     }
 
@@ -146,20 +193,22 @@ public class SseHub implements SmartLifecycle {
         writers.shutdown();
     }
 
-    // Writes one event at a time. While a write is going on, only the fact that something changed is kept, so a
-    // slow client never builds up a queue.
+    // Writes one event at a time. While a write is going on, each event type is kept once (at most one per
+    // BillEvent.Type), so a slow client never builds up a queue, and the back office still hears an order.placed that
+    // arrived together with a payment.submitted (they make different sounds, design ITER4 §4.3).
     private final class Stream {
 
-        private final BillKey key;
+        private final Key key;
         private final String ip;
-        private final SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
+        private final SseEmitter emitter;
 
         private boolean writing;
-        private String pending;
+        private final Set<String> pending = new LinkedHashSet<>();
 
-        Stream(BillKey key, String ip) {
+        Stream(Key key, String ip, long timeoutMs) {
             this.key = key;
             this.ip = ip;
+            this.emitter = new SseEmitter(timeoutMs);
         }
 
         // type null = heartbeat, pointless while another write is going on.
@@ -167,7 +216,7 @@ public class SseHub implements SmartLifecycle {
             synchronized (this) {
                 if (writing) {
                     if (type != null) {
-                        pending = type;
+                        pending.add(type);
                     }
                     return;
                 }
@@ -191,12 +240,13 @@ public class SseHub implements SmartLifecycle {
                     return;
                 }
                 synchronized (this) {
-                    if (pending == null) {
+                    if (pending.isEmpty()) {
                         writing = false;
                         return;
                     }
-                    type = pending;
-                    pending = null;
+                    var next = pending.iterator();
+                    type = next.next();
+                    next.remove();
                 }
             }
         }
