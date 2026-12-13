@@ -98,6 +98,7 @@ public class OrderPricing {
                 product.name(),
                 product.nameEn(),
                 product.priceSatang(),
+                product.fullPriceSatang(),
                 optionsTotal,
                 item.quantity(),
                 (product.priceSatang() + optionsTotal) * item.quantity(),

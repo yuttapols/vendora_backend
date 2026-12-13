@@ -15,6 +15,7 @@ public class OrderCatalogQueries {
             String name,
             String nameEn,
             long priceSatang,
+            Long fullPriceSatang,
             boolean listed,
             boolean available,
             boolean trackStock,
@@ -28,7 +29,8 @@ public class OrderCatalogQueries {
 
     public List<Row> products(long cid, Collection<Long> ids) {
         return jdbc.sql("""
-                        SELECT p.id, p.name, p.name_en, p.price_satang, p.is_available, p.track_stock, p.stock_qty,
+                        SELECT p.id, p.name, p.name_en, p.price_satang, p.full_price_satang, p.is_available,
+                               p.track_stock, p.stock_qty,
                                p.deleted_at IS NULL AND c.deleted_at IS NULL AND c.is_active AS listed
                           FROM products p
                           JOIN categories c ON c.company_id = p.company_id AND c.id = p.category_id
@@ -41,6 +43,7 @@ public class OrderCatalogQueries {
                         rs.getString("name"),
                         rs.getString("name_en"),
                         rs.getLong("price_satang"),
+                        rs.getObject("full_price_satang", Long.class),
                         rs.getBoolean("listed"),
                         rs.getBoolean("is_available"),
                         rs.getBoolean("track_stock"),

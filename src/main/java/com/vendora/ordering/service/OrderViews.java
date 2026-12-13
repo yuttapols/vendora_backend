@@ -96,6 +96,7 @@ class OrderViews {
                         LocalText.of(i.name(), i.nameEn()),
                         i.quantity(),
                         i.unitPriceSatang(),
+                        i.fullUnitPriceSatang(),
                         i.optionsTotalSatang(),
                         i.lineTotalSatang(),
                         i.note(),
