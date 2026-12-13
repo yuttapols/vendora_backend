@@ -9,7 +9,8 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface RateLimited {
 
-    RateLimitRule value();
+    // All of them are consumed, in this order.
+    RateLimitRule[] value();
 
     // SpEL on the method arguments, required for EMAIL rules, e.g. "#req.email()".
     String key() default "";

@@ -37,16 +37,19 @@ public class RateLimitAspect {
     public void check(JoinPoint call, RateLimited limited) {
         HttpServletRequest request =
                 ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
-        rateLimits.consume(limited.value(), key(call, limited, request));
+        for (RateLimitRule rule : limited.value()) {
+            rateLimits.consume(rule, key(rule, call, limited, request));
+        }
     }
 
-    private String key(JoinPoint call, RateLimited limited, HttpServletRequest request) {
-        return switch (limited.value().scope()) {
+    private String key(RateLimitRule rule, JoinPoint call, RateLimited limited, HttpServletRequest request) {
+        return switch (rule.scope()) {
             case IP -> clientIp.resolve(request);
             case IP_SLUG -> clientIp.resolve(request) + ":" + slug(request);
             case EMAIL -> email(call, limited, request);
             case SHOP -> String.valueOf(SecurityUtils.currentCompanyId());
             case USER -> SecurityUtils.current().logId();
+            case SERVICE -> throw new IllegalStateException(rule + " needs a key from a service");
         };
     }
 

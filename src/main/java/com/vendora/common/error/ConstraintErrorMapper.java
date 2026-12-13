@@ -20,6 +20,11 @@ public class ConstraintErrorMapper {
             Map.entry("uq_tables_name", ErrorCode.TABLE_NAME_DUPLICATE),
             Map.entry("uq_bills_open_table", ErrorCode.TABLE_HAS_OPEN_BILL),
             Map.entry("uq_payments_active_per_bill", ErrorCode.PAYMENT_ALREADY_ACTIVE),
+            // V13 last line of defence behind the advisory lock of the key and the row lock of the bill.
+            Map.entry("uq_orders_idempotency", ErrorCode.IDEMPOTENCY_KEY_REUSED),
+            Map.entry("uq_payments_idempotency", ErrorCode.IDEMPOTENCY_KEY_REUSED),
+            Map.entry("uq_orders_round", ErrorCode.CONCURRENT_UPDATE),
+            Map.entry("uq_orders_queue_no", ErrorCode.CONCURRENT_UPDATE),
             Map.entry("products_stock_qty_check", ErrorCode.INSUFFICIENT_STOCK),
             // V12 per-shop limits: reached only when the service check was bypassed, so no data.
             Map.entry("ck_categories_max_per_shop", ErrorCode.CATALOG_LIMIT_REACHED),

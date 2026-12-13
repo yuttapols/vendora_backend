@@ -4,6 +4,8 @@ import com.vendora.common.web.Text;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.ArrayList;
+import java.util.List;
 
 public record PaymentSettingsDto(
         @NotNull(message = "{validation.notNull}") Boolean cashEnabled,
@@ -38,7 +40,21 @@ public record PaymentSettingsDto(
     }
 
     public boolean anyMethodEnabled() {
-        return cashEnabled || promptpayEnabled || bankTransferEnabled;
+        return !enabledMethods().isEmpty();
+    }
+
+    public List<String> enabledMethods() {
+        List<String> methods = new ArrayList<>();
+        if (cashEnabled) {
+            methods.add("CASH");
+        }
+        if (promptpayEnabled) {
+            methods.add("PROMPTPAY");
+        }
+        if (bankTransferEnabled) {
+            methods.add("BANK_TRANSFER");
+        }
+        return List.copyOf(methods);
     }
 
     @Override

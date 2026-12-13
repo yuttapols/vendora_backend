@@ -38,6 +38,7 @@ public class CorsConfig {
                 HttpHeaders.ACCEPT,
                 HttpHeaders.ACCEPT_LANGUAGE,
                 "X-Requested-With",
+                "Idempotency-Key",
                 "X-Client",
                 "X-Client-Version",
                 RequestIdFilter.HEADER_REQUEST_ID));

@@ -3,6 +3,7 @@ package com.vendora.common.error;
 import com.vendora.common.i18n.Messages;
 import com.vendora.common.response.ApiResponse;
 import com.vendora.common.web.BodySizeLimitFilter;
+import com.vendora.common.web.LogPaths;
 import com.vendora.common.web.RequestIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -53,9 +54,9 @@ public class GlobalExceptionHandler {
     ResponseEntity<ApiResponse<Object>> business(BusinessException ex, HttpServletRequest request) {
         ErrorCode code = ex.errorCode();
         if (code == ErrorCode.TENANT_MISMATCH) {
-            log.warn("Business error {} on {} {}", code.code(), request.getMethod(), request.getRequestURI());
+            log.warn("Business error {} on {} {}", code.code(), request.getMethod(), LogPaths.of(request));
         } else {
-            log.info("Business error {} on {} {}", code.code(), request.getMethod(), request.getRequestURI());
+            log.info("Business error {} on {} {}", code.code(), request.getMethod(), LogPaths.of(request));
         }
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(code.httpStatus());
         if (code == ErrorCode.RATE_LIMITED
@@ -160,7 +161,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({AccessDeniedException.class, AuthorizationDeniedException.class})
     ResponseEntity<ApiResponse<Object>> forbidden(Exception ex, HttpServletRequest request) {
-        log.warn("Access denied on {} {}", request.getMethod(), request.getRequestURI());
+        log.warn("Access denied on {} {}", request.getMethod(), LogPaths.of(request));
         return system(HttpStatus.FORBIDDEN);
     }
 
@@ -187,7 +188,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ServiceUnavailableException.class)
     ResponseEntity<ApiResponse<Object>> unavailable(ServiceUnavailableException ex, HttpServletRequest request) {
-        log.error("Dependency down on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        log.error("Dependency down on {} {}: {}", request.getMethod(), LogPaths.of(request), ex.getMessage());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header(HttpHeaders.RETRY_AFTER, "5")
                 .body(systemBody(HttpStatus.SERVICE_UNAVAILABLE));
@@ -195,7 +196,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiResponse<Object>> unexpected(Exception ex, HttpServletRequest request) {
-        log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);
+        log.error("Unexpected error on {} {}", request.getMethod(), LogPaths.of(request), ex);
         String requestId = MDC.get(RequestIdFilter.MDC_REQUEST_ID);
         String message = messages.get("error.system.500", requestId);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

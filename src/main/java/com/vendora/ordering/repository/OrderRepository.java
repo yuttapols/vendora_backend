@@ -1,0 +1,41 @@
+package com.vendora.ordering.repository;
+
+import com.vendora.ordering.entity.Order;
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+
+// Scoped to the current shop by @TenantId. To change an order: find the bill id, lock the bill, lock the order.
+public interface OrderRepository extends JpaRepository<Order, Long> {
+
+    interface Ref {
+        Long getId();
+
+        Long getBillId();
+    }
+
+    Optional<Order> findByPublicToken(String publicToken);
+
+    Optional<Order> findByIdempotencyKey(UUID idempotencyKey);
+
+    @Query("select o.id as id, o.billId as billId from ShopOrder o where o.id = :id")
+    Optional<Ref> findRef(Long id);
+
+    @Query("select o.id as id, o.billId as billId from ShopOrder o where o.publicToken = :publicToken")
+    Optional<Ref> findRefByPublicToken(String publicToken);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from ShopOrder o where o.id = :id")
+    Optional<Order> lock(Long id);
+
+    @Query("select o from ShopOrder o where o.billId = :billId order by o.placedAt, o.id")
+    List<Order> findByBill(Long billId);
+
+    @Query("select coalesce(sum(o.subtotalSatang), 0) from ShopOrder o where o.billId = :billId"
+            + " and o.status <> com.vendora.ordering.model.OrderStatus.CANCELLED")
+    long sumOfBill(Long billId);
+}

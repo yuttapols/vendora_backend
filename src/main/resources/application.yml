@@ -42,6 +42,8 @@ spring:
   servlet.multipart:
     max-file-size: 5MB
     max-request-size: 6MB
+    # Parts are read only when the handler asks, so rate limits run before a file reaches /tmp.
+    resolve-lazily: true
   mail:
     host: ${SMTP_HOST}
     port: ${SMTP_PORT:587}

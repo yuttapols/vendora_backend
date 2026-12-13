@@ -6,6 +6,7 @@ import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.security.JwtAuthFilter;
 import com.vendora.common.security.PrincipalType;
 import com.vendora.common.web.ApiErrorWriter;
+import com.vendora.common.web.LogPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,10 +54,7 @@ public class TenantFilter extends OncePerRequestFilter {
             tenant = resolve(path, principal());
         } catch (BusinessException e) {
             log.warn(
-                    "Tenant check failed {} on {} {}",
-                    e.errorCode().code(),
-                    request.getMethod(),
-                    request.getRequestURI());
+                    "Tenant check failed {} on {} {}", e.errorCode().code(), request.getMethod(), LogPaths.of(request));
             writer.writeBusiness(response, e.errorCode());
             return;
         } catch (MissingCompanyException e) {

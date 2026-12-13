@@ -1,5 +1,6 @@
 package com.vendora.inventory.repository;
 
+import com.vendora.common.response.TimeCursor;
 import com.vendora.inventory.dto.MovementFilter;
 import com.vendora.inventory.dto.StockMovementDto;
 import com.vendora.inventory.dto.StockMovementDto.Actor;
@@ -17,8 +18,6 @@ import org.springframework.stereotype.Repository;
 // read-only, with company_id on every table (design §2.4, schema.md §2.6).
 @Repository
 public class StockMovementRepository {
-
-    public record Cursor(Instant createdAt, long id) {}
 
     private final JdbcClient jdbc;
 
@@ -47,7 +46,7 @@ public class StockMovementRepository {
     }
 
     // Newest first; asks for one row more than limit so the caller knows whether a next page exists.
-    public List<StockMovementDto> page(long cid, MovementFilter f, Cursor after, int limit) {
+    public List<StockMovementDto> page(long cid, MovementFilter f, TimeCursor after, int limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT m.id, m.product_id, p.name AS product_name, m.qty_change, m.qty_after, m.reason, m.note,
                        m.order_id, m.created_by_user_id, u.full_name, m.created_at
@@ -76,7 +75,7 @@ public class StockMovementRepository {
         }
         if (after != null) {
             sql.append(" AND (m.created_at, m.id) < (:cursorAt, :cursorId)");
-            params.put("cursorAt", after.createdAt().atOffset(ZoneOffset.UTC));
+            params.put("cursorAt", after.at().atOffset(ZoneOffset.UTC));
             params.put("cursorId", after.id());
         }
         sql.append(" ORDER BY m.created_at DESC, m.id DESC LIMIT :limit");
