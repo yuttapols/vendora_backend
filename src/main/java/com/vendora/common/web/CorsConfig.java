@@ -42,8 +42,12 @@ public class CorsConfig {
                 "X-Client",
                 "X-Client-Version",
                 RequestIdFilter.HEADER_REQUEST_ID));
-        config.setExposedHeaders(
-                List.of(RequestIdFilter.HEADER_REQUEST_ID, HttpHeaders.CONTENT_LANGUAGE, HttpHeaders.RETRY_AFTER));
+        config.setExposedHeaders(List.of(
+                RequestIdFilter.HEADER_REQUEST_ID,
+                HttpHeaders.CONTENT_LANGUAGE,
+                HttpHeaders.RETRY_AFTER,
+                // CSV exports name their file (design ITER4 §6).
+                HttpHeaders.CONTENT_DISPOSITION));
         config.setAllowCredentials(true);
         config.setMaxAge(Duration.ofHours(1));
         source.registerCorsConfiguration("/api/**", config);
