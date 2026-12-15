@@ -8,6 +8,13 @@ import com.vendora.support.TestDataFactory;
 import com.vendora.tenant.TenantEndpointMatrix.Expect;
 import com.vendora.tenant.TenantEndpointMatrix.Probe;
 import com.vendora.tenant.TenantEndpointMatrix.Shops;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -110,14 +117,21 @@ class TenantIsolationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @MethodSource("rows")
-    void shopAcannotReachShopB(String key) {
+    void shopAcannotReachShopB(String key) throws Exception {
         Probe probe = TenantEndpointMatrix.ROWS.get(key);
         // Only a dine-in shop has tables; the others would answer "capability not enabled".
         Shops shops = shops(probe.path().startsWith("/api/v1/admin/tables") ? "DINE_IN_TABLE" : "RETAIL_QUEUE");
         Map<String, String> before = rowsOf(shops.b());
+        if (probe.expect() == Expect.STREAM) {
+            assertThat(firstEvent(probe, shops)).contains("ready").doesNotContain(SECRET_OF_B);
+            assertThat(rowsOf(shops.b())).as("rows of shop B").isEqualTo(before);
+            return;
+        }
         var request = http.method(probe.method())
                 .uri(probe.path(), probe.pathVars().apply(shops))
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(probe, shops));
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(probe, shops))
+                // Required by the cash and transfer endpoints of a bill; ignored by the others.
+                .header("Idempotency-Key", UUID.randomUUID().toString());
         Object payload = probe.body().apply(shops);
         var response =
                 payload == null ? request.exchange() : request.body(payload).exchange();
@@ -125,6 +139,7 @@ class TenantIsolationTest extends AbstractIntegrationTest {
             case SELF_SCOPED, SELF_SCOPED_NO_AUDIT -> 200;
             case NOT_FOUND -> 404;
             case FORBIDDEN -> 403;
+            case STREAM -> throw new IllegalStateException("Read by firstEvent");
         };
         String body = response.expectStatus()
                 .isEqualTo(expected)
@@ -135,6 +150,30 @@ class TenantIsolationTest extends AbstractIntegrationTest {
         assertThat(rowsOf(shops.b())).as("rows of shop B").isEqualTo(before);
         if (probe.expect() == Expect.SELF_SCOPED && !"GET".equals(probe.method().name())) {
             assertThat(count("audit_logs WHERE company_id = " + shops.a())).isPositive();
+        }
+    }
+
+    // RestTestClient reads the whole body, which an event stream never ends, so the JDK client reads the status, the
+    // headers and the first chunk (the "ready" event), then hangs up.
+    private String firstEvent(Probe probe, Shops shops) throws Exception {
+        HttpClient client = HttpClient.newHttpClient();
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + probe.path()))
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(probe, shops))
+                    .header(HttpHeaders.ACCEPT, "text/event-stream")
+                    .timeout(Duration.ofSeconds(10))
+                    .build();
+            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream body = response.body()) {
+                assertThat(response.statusCode()).isEqualTo(200);
+                assertThat(response.headers().firstValue(HttpHeaders.CONTENT_TYPE))
+                        .hasValueSatisfying(type -> assertThat(type).startsWith("text/event-stream"));
+                byte[] chunk = new byte[512];
+                int read = body.read(chunk);
+                return new String(chunk, 0, Math.max(read, 0), StandardCharsets.UTF_8);
+            }
+        } finally {
+            client.shutdownNow();
         }
     }
 
@@ -188,6 +227,20 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                         + "', 'QUEUE', 'A001', CURRENT_DATE, '" + SECRET_OF_B
                         + "', 100 FROM bills WHERE company_id = :cid RETURNING id",
                 b);
+        long slipB = insertId(
+                "INSERT INTO images (company_id, kind, public_id, type, asset_folder, version, format, bytes, width,"
+                        + " height, created_by_type) VALUES (:cid, 'SLIP', 'vendora/test/private/' || :cid || '/slip-b',"
+                        + " 'authenticated', 'vendora/test/private/' || :cid || '/slips', 1, 'png', 1, 1, 1, 'GUEST')"
+                        + " RETURNING id",
+                b);
+        long paymentB = jdbc.sql("INSERT INTO payments (company_id, bill_id, method, amount_satang, slip_image_id,"
+                        + " slip_uploaded_at, created_by_type) VALUES (:cid, :bill, 'PROMPTPAY', 100, :slip, now(),"
+                        + " 'GUEST') RETURNING id")
+                .param("cid", b)
+                .param("bill", billB)
+                .param("slip", slipB)
+                .query(Long.class)
+                .single();
         return new Shops(
                 a,
                 b,
@@ -199,7 +252,8 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 productB,
                 tableB,
                 billB,
-                orderB);
+                orderB,
+                paymentB);
     }
 
     private long insertId(String sql, long companyId) {

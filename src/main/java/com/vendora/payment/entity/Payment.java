@@ -13,7 +13,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 // Change it only while holding the lock on its bill (design ITER3 §4.1). Rows are never deleted.
-// Columns marked updatable = false are also outside the UPDATE grant of vendora_app (V16 item 7).
+// Columns marked updatable = false are also outside the UPDATE grant of vendora_app (V16 item 7, V17).
 @Entity
 @Table(name = "payments")
 public class Payment extends TenantScopedEntity {

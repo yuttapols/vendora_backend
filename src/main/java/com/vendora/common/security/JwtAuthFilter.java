@@ -44,11 +44,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
         try {
-            CurrentPrincipal principal =
+            JwtService.Verified verified =
                     authenticate(header.substring(BEARER.length()).trim());
-            SecurityContextHolder.getContext()
-                    .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                            principal, null, List.of(new SimpleGrantedAuthority(principal.authority()))));
+            CurrentPrincipal principal = verified.principal();
+            UsernamePasswordAuthenticationToken authentication = UsernamePasswordAuthenticationToken.authenticated(
+                    principal, null, List.of(new SimpleGrantedAuthority(principal.authority())));
+            // Read by SecurityUtils.tokenExpiresAt().
+            authentication.setDetails(verified.expiresAt());
+            SecurityContextHolder.getContext().setAuthentication(authentication);
             MDC.put(MDC_USER_ID, principal.logId());
             if (principal.companyId() != null) {
                 MDC.put(MDC_COMPANY_ID, String.valueOf(principal.companyId()));
@@ -66,11 +69,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         }
     }
 
-    private CurrentPrincipal authenticate(String token) {
-        CurrentPrincipal principal = jwtService.verify(token);
+    private JwtService.Verified authenticate(String token) {
+        JwtService.Verified verified = jwtService.verifyWithExpiry(token);
+        CurrentPrincipal principal = verified.principal();
         if (tokenVersions.current(principal.type(), principal.id()) != principal.tokenVersion()) {
             throw new BadCredentialsException("Token version revoked");
         }
-        return principal;
+        return verified;
     }
 }

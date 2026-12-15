@@ -4,6 +4,7 @@ import com.vendora.common.audit.AuditAction;
 import com.vendora.common.audit.AuditLogService;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
+import com.vendora.common.ratelimit.ShopPermits;
 import com.vendora.common.response.CursorResponse;
 import com.vendora.common.response.TimeCursor;
 import com.vendora.common.search.HistoryQuery;
@@ -36,6 +37,8 @@ public class AdminPaymentService {
     private static final String PENDING = "PENDING";
     // 2 MB per slip, so at most 12 MB of slips in the heap at once.
     private static final int MAX_SLIP_DOWNLOADS = 6;
+    // So the staff of one shop cannot take every slot while storage is slow.
+    private static final int MAX_SLIP_DOWNLOADS_PER_SHOP = 2;
     private static final long SLIP_RETRY_AFTER_SECONDS = 5;
 
     private final AdminPaymentQueries queries;
@@ -46,6 +49,7 @@ public class AdminPaymentService {
     private final AuditLogService audit;
     private final Clock clock;
     private final Semaphore slipDownloads = new Semaphore(MAX_SLIP_DOWNLOADS);
+    private final ShopPermits slipDownloadsOfShop = new ShopPermits(MAX_SLIP_DOWNLOADS_PER_SHOP);
 
     public AdminPaymentService(
             AdminPaymentQueries queries,
@@ -116,17 +120,28 @@ public class AdminPaymentService {
     public SlipContent slip(long companyId, long paymentId) {
         long imageId =
                 queries.slipImageId(companyId, paymentId).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-        if (!slipDownloads.tryAcquire()) {
-            throw new BusinessException(ErrorCode.RATE_LIMITED, Map.of("retryAfterSeconds", SLIP_RETRY_AFTER_SECONDS));
+        if (!slipDownloadsOfShop.tryAcquire(companyId)) {
+            throw slipBusy();
         }
         SlipContent content;
         try {
-            content = images.openSlip(companyId, imageId);
+            if (!slipDownloads.tryAcquire()) {
+                throw slipBusy();
+            }
+            try {
+                content = images.openSlip(companyId, imageId);
+            } finally {
+                slipDownloads.release();
+            }
         } finally {
-            slipDownloads.release();
+            slipDownloadsOfShop.release(companyId);
         }
         audit.record(AuditAction.SLIP_VIEWED, companyId, "PAYMENT", paymentId, null);
         return content;
+    }
+
+    private static BusinessException slipBusy() {
+        return new BusinessException(ErrorCode.RATE_LIMITED, Map.of("retryAfterSeconds", SLIP_RETRY_AFTER_SECONDS));
     }
 
     private static AdminPaymentRow masked(AdminPaymentRow row, CurrentPrincipal staff) {

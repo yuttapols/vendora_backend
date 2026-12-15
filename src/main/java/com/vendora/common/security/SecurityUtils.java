@@ -1,5 +1,6 @@
 package com.vendora.common.security;
 
+import java.time.Instant;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.Authentication;
@@ -15,6 +16,12 @@ public final class SecurityUtils {
             return p;
         }
         throw new AuthenticationCredentialsNotFoundException("No authenticated principal");
+    }
+
+    // exp of the bearer token of this request, set by JwtAuthFilter; null if the request was not authenticated by it.
+    public static Instant tokenExpiresAt() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getDetails() instanceof Instant expiresAt ? expiresAt : null;
     }
 
     public static long currentStaffId() {
