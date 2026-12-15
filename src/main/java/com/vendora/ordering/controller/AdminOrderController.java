@@ -8,8 +8,10 @@ import com.vendora.common.tenant.TenantContext;
 import com.vendora.ordering.dto.AdminOrderDto;
 import com.vendora.ordering.dto.AdminOrderRow;
 import com.vendora.ordering.dto.CancelOrderRequest;
+import com.vendora.ordering.dto.KitchenTicket;
 import com.vendora.ordering.dto.OrderVersionRequest;
 import com.vendora.ordering.service.AdminOrderService;
+import com.vendora.ordering.service.KitchenTicketService;
 import com.vendora.ordering.service.OrderStatusService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -19,6 +21,8 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,10 +43,12 @@ public class AdminOrderController {
 
     private final AdminOrderService orders;
     private final OrderStatusService status;
+    private final KitchenTicketService tickets;
 
-    public AdminOrderController(AdminOrderService orders, OrderStatusService status) {
+    public AdminOrderController(AdminOrderService orders, OrderStatusService status, KitchenTicketService tickets) {
         this.orders = orders;
         this.status = status;
+        this.tickets = tickets;
     }
 
     @GetMapping
@@ -78,6 +84,14 @@ public class AdminOrderController {
     @GetMapping("/{id}")
     public ApiResponse<AdminOrderDto> detail(@PathVariable Long id) {
         return ApiResponse.success(orders.detail(TenantContext.require(), id, SecurityUtils.current()));
+    }
+
+    // TK1 (design ITER5 §4.2). Holds the order's public token (the QR code), so no cache may keep it.
+    @GetMapping("/{id}/ticket")
+    public ResponseEntity<ApiResponse<KitchenTicket>> ticket(@PathVariable Long id) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success(tickets.ticket(TenantContext.require(), id)));
     }
 
     @PostMapping("/{id}/accept")
