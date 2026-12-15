@@ -199,6 +199,20 @@ final class TenantEndpointMatrix {
         selfScopedQuery(reports + "/stock/export", range);
     }
 
+    // Iteration 5: receipts (RC1, RC2), the kitchen ticket (TK1) and the receipt settings (ST1, ST2). Shop B has no
+    // receipt yet, so RC2 sends the id of its payment: a receipt id of shop B would answer the same 404.
+    static {
+        String receipts = "/api/v1/admin/receipts";
+        notFound("GET", receipts + "/{billId}", null, s -> new Object[] {s.billB()});
+        notFound("POST", receipts + "/{receiptId}/printed", null, s -> new Object[] {s.paymentB()});
+        notFound("GET", "/api/v1/admin/orders/{id}/ticket", null, s -> new Object[] {s.orderB()});
+        selfScoped("GET", "/api/v1/admin/settings/receipt", null);
+        selfScoped(
+                "PUT",
+                "/api/v1/admin/settings/receipt",
+                Map.of("paperWidth", 58, "footer", "Thanks", "ticketShowPrice", true));
+    }
+
     static {
         String shop = "/api/v1/public/shops/{slug}";
         TOKEN_ROWS.put("GET " + shop + "/orders/{orderToken}", null);
@@ -213,6 +227,7 @@ final class TenantEndpointMatrix {
         TOKEN_ROWS.put("GET " + shop + "/bills/{billToken}/payment-instructions", null);
         TOKEN_ROWS.put("POST " + shop + "/bills/{billToken}/payments", Map.of("method", "PROMPTPAY"));
         TOKEN_ROWS.put("POST " + shop + "/bills/{billToken}/payments/{paymentId}/slip", logoUpload());
+        TOKEN_ROWS.put("GET " + shop + "/receipts/{billToken}", null);
     }
 
     // A member of shop A calls the customer API of shop B.

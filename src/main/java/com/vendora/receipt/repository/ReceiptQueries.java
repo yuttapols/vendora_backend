@@ -11,6 +11,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ReceiptQueries {
 
+    // RC2: the count after this print and the number of the receipt.
+    public record Printed(int printCount, String receiptNo) {}
+
     private final JdbcClient jdbc;
 
     public ReceiptQueries(JdbcClient jdbc) {
@@ -29,6 +32,20 @@ public class ReceiptQueries {
                 .param("cid", companyId)
                 .param("paymentId", paymentId)
                 .query(String.class)
+                .optional();
+    }
+
+    // RC2 (design ITER5 §4.2). Atomic, no lock on the bill: two prints at once get two different counts. Empty when
+    // the receipt does not exist or belongs to another shop. A voided receipt is counted like any other.
+    public Optional<Printed> printed(long companyId, long receiptId) {
+        return jdbc.sql("""
+                        UPDATE receipts SET print_count = print_count + 1
+                         WHERE company_id = :cid AND id = :id
+                        RETURNING print_count, receipt_no
+                        """)
+                .param("cid", companyId)
+                .param("id", receiptId)
+                .query((rs, row) -> new Printed(rs.getInt("print_count"), rs.getString("receipt_no")))
                 .optional();
     }
 }
