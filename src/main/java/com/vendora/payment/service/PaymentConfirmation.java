@@ -271,9 +271,12 @@ public class PaymentConfirmation {
     }
 
     // A payment that becomes PAID: close the bill, book the sale and issue the receipt in this transaction (BR-PM5).
-    // The receipt comes last: its counter row is the last lock taken (design ITER5 §3.2). Returns the receipt number.
+    // The receipt comes last: its counter row is the last lock taken (design ITER5 §3.2). The receipt is prepared
+    // before the ledger, so the mail limiter is not asked under the shop's advisory lock (review I5-S L4). Returns
+    // the receipt number.
     private String settle(long companyId, long staffId, long billId, Payment payment, Instant now) {
         bills.paid(billId, now);
+        ReceiptIssuer.Draft draft = receipts.prepare(companyId, billId, payment.getId());
         ledger.apply(
                 companyId,
                 billId,
@@ -292,7 +295,8 @@ public class PaymentConfirmation {
                         payment.getChangeSatang(),
                         now,
                         payment.getBusinessDate(),
-                        staffId));
+                        staffId),
+                draft);
         // Iteration 6: earn points here. Same transaction (BR-PM5).
         return receiptNo;
     }

@@ -63,15 +63,30 @@ public class ReceiptIssuer {
         this.json = json;
     }
 
-    // Call after the bill is paid and the sale is booked (after SalesLedger). Everything is read first; the counter
-    // row is taken last and stays locked until commit, so concurrent confirms of one shop get 1..N with no gap
+    // What issue() takes from the bill, and whether to mail it. Made by prepare().
+    public record Draft(long billId, ReceiptSource bill, boolean mail) {}
+
+    // Call after the bill is paid, before the sale is booked (before SalesLedger takes the shop's advisory lock).
+    // Reads only; the mail limiter (Redis) is asked here so no lock of the shop is held while it answers (review I5-S
+    // L4). Only the bill lock is held, which blocks no other bill.
+    public Draft prepare(long companyId, long billId, long paymentId) {
+        ReceiptSource bill = bills.receiptSource(companyId, billId);
+        return new Draft(billId, bill, email.allowed(companyId, paymentId, bill.guestEmail()));
+    }
+
+    // Call after the sale is booked (after SalesLedger), with the draft of prepare(). Everything is read first; the
+    // counter row is taken last and stays locked until commit, so concurrent confirms of one shop get 1..N with no gap
     // (BR-R2). A second active receipt of the bill hits uq_receipts_active_bill (ER-000-006, whole confirm rolls back).
-    public String issue(long companyId, PaidPayment paid) {
-        ReceiptSource bill = bills.receiptSource(companyId, paid.billId());
+    public String issue(long companyId, PaidPayment paid, Draft draft) {
+        if (draft.billId() != paid.billId()) {
+            throw new IllegalStateException(
+                    "Receipt draft of bill " + draft.billId() + " used for bill " + paid.billId());
+        }
+        ReceiptSource bill = draft.bill();
         ReceiptShop shop = settings.receiptShop(companyId);
         String receivedBy = users.fullName(companyId, paid.confirmedByUserId()).orElse(null);
         ZoneId zone = shops.timezone(companyId);
-        boolean mail = email.allowed(paid.paymentId(), bill.guestEmail());
+        boolean mail = draft.mail();
 
         // The year of the shop's business day, not of UTC: a payment at 23:59 on 31 December Bangkok time belongs
         // to that year.

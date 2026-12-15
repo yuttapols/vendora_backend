@@ -34,8 +34,11 @@ public enum RateLimitRule {
     SLIP_UPLOAD(5, Duration.ofMinutes(10), Scope.SERVICE),
     // The key is the SHA-256 of the address, never the address itself.
     ORDER_EMAIL(3, Duration.ofHours(1), Scope.SERVICE),
-    // Design ITER5 §5: separate from ORDER_EMAIL so order mails do not use up the receipt quota. Same key.
-    RECEIPT_EMAIL(5, Duration.ofHours(1), Scope.SERVICE);
+    // Design ITER5 §5: separate from ORDER_EMAIL so order mails do not use up the receipt quota. The key is the shop
+    // id and the SHA-256 of the address, so another shop cannot use up a guest's quota (review I5-S L3).
+    RECEIPT_EMAIL(5, Duration.ofHours(1), Scope.SERVICE),
+    // Review I5-S L3: a shop cannot send receipt mails to any number of addresses. The key is the shop id.
+    RECEIPT_EMAIL_SHOP(200, Duration.ofHours(1), Scope.SHOP);
 
     public enum Scope {
         IP,
