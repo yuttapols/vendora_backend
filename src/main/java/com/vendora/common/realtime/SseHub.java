@@ -6,7 +6,9 @@ import com.vendora.common.error.ErrorCode;
 import com.vendora.common.error.ServiceUnavailableException;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,13 +35,18 @@ public class SseHub implements SmartLifecycle {
 
     private static final Logger log = LoggerFactory.getLogger(SseHub.class);
 
-    private static final int MAX_STREAMS = 500;
+    // Separate caps, so customers with a bill token cannot take the slots of the back office (security review I4-S
+    // L2). Together 500.
+    private static final int MAX_BILL_STREAMS = 350;
+    private static final int MAX_SHOP_STREAMS = 150;
     // Per bill and per shop: tablets and tabs of one shop, or phones at one table.
     private static final int MAX_PER_KEY = 20;
     // Every customer on the shop's Wi-Fi shares one address.
     private static final int MAX_PER_IP = 100;
     private static final long RETRY_AFTER_SECONDS = 30;
     private static final long BILL_STREAM_TIMEOUT_MS = Duration.ofMinutes(30).toMillis();
+    // A timeout of 0 would mean none at all.
+    private static final long MIN_SHOP_STREAM_TIMEOUT_MS = 1_000;
     private static final String READY = "ready";
 
     private sealed interface Key permits BillKey, ShopKey {}
@@ -56,14 +63,17 @@ public class SseHub implements SmartLifecycle {
     private int shopStreams;
 
     private final ExecutorService writers = Executors.newVirtualThreadPerTaskExecutor();
-    // A back office stream ends with the access token's lifetime, so a disabled employee or a suspended shop is
-    // gone as soon as the token would be; the client reconnects with its current token.
-    private final long shopStreamTimeoutMs;
+    // A back office stream ends when the token that opened it expires, never later than the access token's
+    // lifetime, so a disabled employee or a suspended shop is gone as soon as the token is (security review I4-S
+    // L3); the client reconnects with its current token.
+    private final long maxShopStreamTimeoutMs;
+    private final Clock clock;
     private volatile boolean running;
     private volatile boolean stopped;
 
-    public SseHub(VendoraProperties props) {
-        this.shopStreamTimeoutMs = props.security().jwt().accessTtl().toMillis();
+    public SseHub(VendoraProperties props, Clock clock) {
+        this.maxShopStreamTimeoutMs = props.security().jwt().accessTtl().toMillis();
+        this.clock = clock;
     }
 
     // Both ids must come from the database, after the token check. Call it without a transaction: the stream lives
@@ -72,9 +82,18 @@ public class SseHub implements SmartLifecycle {
         return open(new Stream(new BillKey(companyId, billId), ip, BILL_STREAM_TIMEOUT_MS));
     }
 
-    // companyId must come from TenantContext (the staff token), never from the request. Same rules as open().
-    public SseEmitter openShop(long companyId, String ip) {
-        return open(new Stream(new ShopKey(companyId), ip, shopStreamTimeoutMs));
+    // companyId must come from TenantContext (the staff token), never from the request. tokenExpiresAt is the exp
+    // of that token (null = unknown: the access token's lifetime). Same rules as open().
+    public SseEmitter openShop(long companyId, String ip, Instant tokenExpiresAt) {
+        return open(new Stream(new ShopKey(companyId), ip, shopStreamTimeoutMs(tokenExpiresAt)));
+    }
+
+    private long shopStreamTimeoutMs(Instant tokenExpiresAt) {
+        if (tokenExpiresAt == null) {
+            return maxShopStreamTimeoutMs;
+        }
+        long left = Duration.between(clock.instant(), tokenExpiresAt).toMillis();
+        return Math.max(MIN_SHOP_STREAM_TIMEOUT_MS, Math.min(maxShopStreamTimeoutMs, left));
     }
 
     private SseEmitter open(Stream stream) {
@@ -114,7 +133,9 @@ public class SseHub implements SmartLifecycle {
         Set<Stream> ofKey = byKey.get(stream.key);
         int onKey = ofKey == null ? 0 : ofKey.size();
         int onIp = byIp.getOrDefault(stream.ip, 0);
-        if (total >= MAX_STREAMS || onIp >= MAX_PER_IP || onKey >= MAX_PER_KEY) {
+        boolean shop = stream.key instanceof ShopKey;
+        boolean full = shop ? shopStreams >= MAX_SHOP_STREAMS : total - shopStreams >= MAX_BILL_STREAMS;
+        if (full || onIp >= MAX_PER_IP || onKey >= MAX_PER_KEY) {
             // Counts only: no ids, names or addresses in the log.
             log.warn(
                     "Event stream refused: {} open ({} shop, {} bill), {} on this address, {} on this {}",
@@ -123,13 +144,13 @@ public class SseHub implements SmartLifecycle {
                     total - shopStreams,
                     onIp,
                     onKey,
-                    stream.key instanceof ShopKey ? "shop" : "bill");
+                    shop ? "shop" : "bill");
             throw new BusinessException(ErrorCode.RATE_LIMITED, Map.of("retryAfterSeconds", RETRY_AFTER_SECONDS));
         }
         byKey.computeIfAbsent(stream.key, k -> new HashSet<>()).add(stream);
         byIp.merge(stream.ip, 1, Integer::sum);
         total++;
-        if (stream.key instanceof ShopKey) {
+        if (shop) {
             shopStreams++;
         }
     }

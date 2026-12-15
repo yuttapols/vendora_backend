@@ -64,7 +64,14 @@ public class JwtService {
         return jwt.serialize();
     }
 
+    // expiresAt is the token's exp claim: a back office event stream ends with it (security review I4-S L3).
+    public record Verified(CurrentPrincipal principal, Instant expiresAt) {}
+
     public CurrentPrincipal verify(String token) {
+        return verifyWithExpiry(token).principal();
+    }
+
+    public Verified verifyWithExpiry(String token) {
         try {
             SignedJWT jwt = SignedJWT.parse(token);
             if (!JWSAlgorithm.HS256.equals(jwt.getHeader().getAlgorithm())) {
@@ -89,12 +96,14 @@ public class JwtService {
             if (tv == null || role == null) {
                 throw new BadCredentialsException("Missing claims");
             }
-            return new CurrentPrincipal(
-                    PrincipalType.valueOf(claims.getStringClaim("typ")),
-                    Long.parseLong(claims.getSubject()),
-                    role,
-                    claims.getLongClaim("cid"),
-                    tv);
+            return new Verified(
+                    new CurrentPrincipal(
+                            PrincipalType.valueOf(claims.getStringClaim("typ")),
+                            Long.parseLong(claims.getSubject()),
+                            role,
+                            claims.getLongClaim("cid"),
+                            tv),
+                    exp.toInstant());
         } catch (ParseException | JOSEException | IllegalArgumentException | NullPointerException e) {
             throw new BadCredentialsException("Malformed token", e);
         }
