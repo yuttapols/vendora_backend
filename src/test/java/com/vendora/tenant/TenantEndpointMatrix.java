@@ -46,7 +46,9 @@ final class TenantEndpointMatrix {
             long billB,
             long orderB,
             // PENDING, of billB, with a slip.
-            long paymentB) {}
+            long paymentB,
+            // Of billB and paymentB; its snapshot holds SECRET_OF_B.
+            long receiptB) {}
 
     record Probe(
             HttpMethod method,
@@ -199,12 +201,13 @@ final class TenantEndpointMatrix {
         selfScopedQuery(reports + "/stock/export", range);
     }
 
-    // Iteration 5: receipts (RC1, RC2), the kitchen ticket (TK1) and the receipt settings (ST1, ST2). Shop B has no
-    // receipt yet, so RC2 sends the id of its payment: a receipt id of shop B would answer the same 404.
+    // Iteration 5: receipts (RC1, RC2), the kitchen ticket (TK1) and the receipt settings (ST1, ST2). billB has a
+    // receipt (receiptB) whose snapshot holds SECRET_OF_B, so a 404 here proves the shop is checked (review I5-S M1):
+    // RC1 must not show it and RC2 must not change its print_count (rows of shop B stay the same).
     static {
         String receipts = "/api/v1/admin/receipts";
         notFound("GET", receipts + "/{billId}", null, s -> new Object[] {s.billB()});
-        notFound("POST", receipts + "/{receiptId}/printed", null, s -> new Object[] {s.paymentB()});
+        notFound("POST", receipts + "/{receiptId}/printed", null, s -> new Object[] {s.receiptB()});
         notFound("GET", "/api/v1/admin/orders/{id}/ticket", null, s -> new Object[] {s.orderB()});
         selfScoped("GET", "/api/v1/admin/settings/receipt", null);
         selfScoped(

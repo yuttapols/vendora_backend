@@ -40,15 +40,22 @@ class ReceiptEmail {
         this.rateLimits = rateLimits;
     }
 
-    // Asked before the receipt number is taken, so the counter row is not held while the limiter is asked. Over the
-    // limit the payment still succeeds, only without a mail. The key is the SHA-256 of the address.
-    boolean allowed(long paymentId, String recipient) {
+    // Asked before the shop's advisory lock and the receipt number are taken, so no lock of the shop is held while
+    // the limiter is asked (review I5-S L4). Over a limit the payment still succeeds, only without a mail. Two caps
+    // (review I5-S L3): per address within this shop, so another shop cannot use up the guest's quota, then per
+    // shop, so a shop cannot mail any number of addresses. The address is checked first: a mail it refuses does not
+    // use up the shop's quota. The key holds the SHA-256 of the address, never the address.
+    boolean allowed(long companyId, long paymentId, String recipient) {
         if (recipient == null) {
             return false;
         }
-        if (!rateLimits.tryConsume(
-                RateLimitRule.RECEIPT_EMAIL, TokenHasher.sha256Hex(recipient.toLowerCase(Locale.ROOT)))) {
+        String address = companyId + ":" + TokenHasher.sha256Hex(recipient.toLowerCase(Locale.ROOT));
+        if (!rateLimits.tryConsume(RateLimitRule.RECEIPT_EMAIL, address)) {
             log.info("Receipt email of payment {} skipped: the address is over its limit", paymentId);
+            return false;
+        }
+        if (!rateLimits.tryConsume(RateLimitRule.RECEIPT_EMAIL_SHOP, String.valueOf(companyId))) {
+            log.info("Receipt email of payment {} skipped: the shop is over its limit", paymentId);
             return false;
         }
         return true;
