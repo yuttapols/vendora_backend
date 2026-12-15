@@ -6,6 +6,7 @@ import com.vendora.common.csv.CsvWriter;
 import com.vendora.common.error.BusinessException;
 import com.vendora.common.error.ErrorCode;
 import com.vendora.common.i18n.Messages;
+import com.vendora.common.ratelimit.ShopPermits;
 import com.vendora.report.dto.StockReport;
 import com.vendora.report.model.Granularity;
 import com.vendora.report.model.ReportRange;
@@ -30,7 +31,8 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 // CSV exports (design ITER4 §6). Rows are counted before the first byte, because once the stream has started the
 // response can no longer turn into an error; the rows themselves are read with a server-side cursor in a
-// read-only transaction on the streaming thread. At most two exports run at once in the whole system.
+// read-only transaction on the streaming thread. At most two exports run at once in the whole system, and one per
+// shop, so a slow reader of one shop cannot hold both (security review I4-S L1).
 @Service
 public class ReportExports {
 
@@ -42,6 +44,7 @@ public class ReportExports {
     static final int FETCH_SIZE = 1000;
     static final long MAX_ROWS = 100_000;
     private static final int MAX_AT_ONCE = 2;
+    private static final int MAX_AT_ONCE_PER_SHOP = 1;
     private static final long RETRY_AFTER_SECONDS = 10;
     private static final MediaType CSV = new MediaType("text", "csv", StandardCharsets.UTF_8);
 
@@ -64,6 +67,7 @@ public class ReportExports {
             List.of("period", "product", "sku", "opening", "in", "out", "closing", "current", "low");
 
     private final Semaphore running = new Semaphore(MAX_AT_ONCE);
+    private final ShopPermits runningOfShop = new ShopPermits(MAX_AT_ONCE_PER_SHOP);
     private final SalesQueries sales;
     private final StockReportService stock;
     private final ReportRanges ranges;
@@ -163,8 +167,12 @@ public class ReportExports {
             List<String> headerKeys,
             LongSupplier rowCount,
             Consumer<CsvWriter> rows) {
+        if (!runningOfShop.tryAcquire(companyId)) {
+            throw busy();
+        }
         if (!running.tryAcquire()) {
-            throw new BusinessException(ErrorCode.RATE_LIMITED, Map.of("retryAfterSeconds", RETRY_AFTER_SECONDS));
+            runningOfShop.release(companyId);
+            throw busy();
         }
         boolean handedOver = false;
         try {
@@ -200,7 +208,7 @@ public class ReportExports {
                         }
                     });
                 } finally {
-                    running.release();
+                    release(companyId);
                 }
             };
             String filename = report + "-" + range.from() + "_" + range.to() + ".csv";
@@ -217,10 +225,19 @@ public class ReportExports {
             handedOver = true;
             return response;
         } finally {
-            // Spring runs the body exactly once after this returns; it releases the permit when it is done.
+            // Spring runs the body exactly once after this returns; it releases the permits when it is done.
             if (!handedOver) {
-                running.release();
+                release(companyId);
             }
         }
+    }
+
+    private void release(long companyId) {
+        running.release();
+        runningOfShop.release(companyId);
+    }
+
+    private static BusinessException busy() {
+        return new BusinessException(ErrorCode.RATE_LIMITED, Map.of("retryAfterSeconds", RETRY_AFTER_SECONDS));
     }
 }
