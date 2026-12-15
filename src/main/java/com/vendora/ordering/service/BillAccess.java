@@ -12,7 +12,9 @@ import com.vendora.ordering.dto.OrderItemDto;
 import com.vendora.ordering.entity.Bill;
 import com.vendora.ordering.entity.Order;
 import com.vendora.ordering.model.OrderActor;
+import com.vendora.ordering.model.OrderStatus;
 import com.vendora.ordering.model.PayableBill;
+import com.vendora.ordering.model.ReceiptSource;
 import com.vendora.ordering.repository.BillRepository;
 import com.vendora.ordering.repository.OrderItemRepository;
 import com.vendora.ordering.repository.OrderItemRepository.StoredItem;
@@ -158,10 +160,62 @@ public class BillAccess {
         bills.flush();
     }
 
+    // Design ITER5 §1: what goes on the receipt, read after paid() in the same transaction (the managed, locked
+    // row). Three queries however many orders. guestEmail and locale come from the first order that has an email.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ReceiptSource receiptSource(long companyId, long billId) {
+        Bill bill = bills.findRow(billId).orElseThrow(BillAccess::notFound);
+        List<Order> ofBill = orders.findByBill(billId);
+        List<Order> served = ofBill.stream()
+                .filter(o -> o.getStatus() != OrderStatus.CANCELLED)
+                .toList();
+        Map<Long, List<StoredItem>> lines =
+                items.ofOrders(companyId, served.stream().map(Order::getId).toList());
+        List<ReceiptSource.Line> receiptLines = served.stream()
+                .flatMap(o -> lines.getOrDefault(o.getId(), List.of()).stream())
+                .map(BillAccess::receiptLine)
+                .toList();
+        String queueNo = ofBill.stream()
+                .map(Order::getQueueNo)
+                .filter(q -> q != null)
+                .findFirst()
+                .orElse(null);
+        Order withEmail = ofBill.stream()
+                .filter(o -> o.getGuestEmail() != null)
+                .findFirst()
+                .orElse(null);
+        return new ReceiptSource(
+                bill.getBillType().name(),
+                bill.getPublicToken(),
+                queueNo,
+                views.tableName(bill.getTableId()),
+                bill.getSubtotalSatang(),
+                bill.getDiscountSatang(),
+                bill.getPointsRedeemed(),
+                bill.getTotalSatang(),
+                receiptLines,
+                withEmail == null ? null : withEmail.getGuestEmail(),
+                withEmail == null ? null : withEmail.getLocale());
+    }
+
     // companyId is the current tenant, which scopes the repository.
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean hasOtherOpenBill(long companyId, long tableId, long billId) {
         return bills.existsOtherOpenOfTable(tableId, billId);
+    }
+
+    // No note: it is text typed by the customer (design ITER5 §2 rule 4). No full price before a discount.
+    private static ReceiptSource.Line receiptLine(StoredItem i) {
+        return new ReceiptSource.Line(
+                i.name(),
+                i.nameEn(),
+                i.quantity(),
+                i.unitPriceSatang(),
+                i.optionsTotalSatang(),
+                i.lineTotalSatang(),
+                i.options().stream()
+                        .map(o -> new ReceiptSource.Option(o.groupName(), o.name(), o.nameEn(), o.priceDeltaSatang()))
+                        .toList());
     }
 
     private static PayableBill toPayable(Bill b) {

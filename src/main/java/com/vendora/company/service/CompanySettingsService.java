@@ -14,6 +14,7 @@ import com.vendora.company.dto.BusinessHourDto;
 import com.vendora.company.dto.OrderingSettingsDto;
 import com.vendora.company.dto.PaymentSettingsDto;
 import com.vendora.company.dto.ProfileDto;
+import com.vendora.company.dto.ReceiptSettingsDto;
 import com.vendora.company.dto.ThemeDto;
 import com.vendora.company.entity.BusinessHour;
 import com.vendora.company.entity.Company;
@@ -23,6 +24,7 @@ import com.vendora.company.mapper.CompanySettingsMapper;
 import com.vendora.company.repository.BusinessHourRepository;
 import com.vendora.company.repository.CompanyPaymentSettingsRepository;
 import com.vendora.company.repository.CompanyRepository;
+import com.vendora.image.service.ImageService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,6 +50,7 @@ public class CompanySettingsService {
     private final CompanySettingsMapper mapper;
     private final ShopSlugResolver slugs;
     private final AuditLogService audit;
+    private final ImageService images;
     private final Clock clock;
 
     public CompanySettingsService(
@@ -57,6 +60,7 @@ public class CompanySettingsService {
             CompanySettingsMapper mapper,
             ShopSlugResolver slugs,
             AuditLogService audit,
+            ImageService images,
             Clock clock) {
         this.companies = companies;
         this.payments = payments;
@@ -64,6 +68,7 @@ public class CompanySettingsService {
         this.mapper = mapper;
         this.slugs = slugs;
         this.audit = audit;
+        this.images = images;
         this.clock = clock;
     }
 
@@ -141,6 +146,27 @@ public class CompanySettingsService {
                 c.getQueuePrefix(),
                 c.isTableOrderRequiresOpenBill(),
                 c.isEmployeeCanViewReports());
+    }
+
+    // Design ITER5 §1: the shop as printed on a receipt issued now. Read inside the transaction that confirms the
+    // payment; the logo URL is built from the image row, there is no HTTP call.
+    public ReceiptShop receiptShop(long companyId) {
+        Company c = company(companyId);
+        return new ReceiptShop(
+                c.getName(),
+                c.getNameEn(),
+                c.getPhone(),
+                c.getAddress(),
+                c.getTaxId(),
+                images.logoUrls(companyId, c.getLogoImageId()).receiptLogoUrl(),
+                c.getReceiptFooter(),
+                c.getSlug());
+    }
+
+    public ReceiptSettingsDto receiptSettings(long companyId) {
+        Company c = company(companyId);
+        return new ReceiptSettingsDto(
+                (int) c.getReceiptPaperWidth(), c.getReceiptFooter(), c.isKitchenTicketShowPrice());
     }
 
     public PaymentSettingsDto payment(long companyId) {

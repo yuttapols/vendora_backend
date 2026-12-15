@@ -195,6 +195,10 @@ public class Bill extends TenantScopedEntity {
         return subtotalSatang;
     }
 
+    public int getPointsRedeemed() {
+        return pointsRedeemed;
+    }
+
     public long getDiscountSatang() {
         return discountSatang;
     }

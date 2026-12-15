@@ -39,6 +39,13 @@ public class UserAccountService {
         return users.findById(id).map(mapper::toAccount);
     }
 
+    // Design ITER5 §1: the name printed on a receipt as the staff who took the money. Only within the shop; the
+    // account itself (with its password hash) does not leave the module.
+    @Transactional(readOnly = true)
+    public Optional<String> fullName(long companyId, long userId) {
+        return users.findByIdAndCompanyId(userId, companyId).map(User::getFullName);
+    }
+
     public void touchLastLogin(long id) {
         users.touchLastLogin(id, clock.instant());
     }
