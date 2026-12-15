@@ -9,6 +9,7 @@ import com.vendora.company.dto.OpenStateRequest;
 import com.vendora.company.dto.OrderingSettingsDto;
 import com.vendora.company.dto.PaymentSettingsDto;
 import com.vendora.company.dto.ProfileDto;
+import com.vendora.company.dto.ReceiptSettingsDto;
 import com.vendora.company.dto.ThemeDto;
 import com.vendora.company.service.CompanyLogoService;
 import com.vendora.company.service.CompanySettingsService;
@@ -96,6 +97,17 @@ public class SettingsController {
     @PutMapping("/ordering")
     public ApiResponse<OrderingSettingsDto> updateOrdering(@Valid @RequestBody OrderingSettingsDto body) {
         return ApiResponse.success(settings.updateOrdering(SecurityUtils.currentCompanyId(), body), SAVED);
+    }
+
+    // ST1, ST2 (design ITER5 §4): the owner only, like every setting here.
+    @GetMapping("/receipt")
+    public ApiResponse<ReceiptSettingsDto> receipt() {
+        return ApiResponse.success(settings.receiptSettings(SecurityUtils.currentCompanyId()));
+    }
+
+    @PutMapping("/receipt")
+    public ApiResponse<ReceiptSettingsDto> updateReceipt(@Valid @RequestBody ReceiptSettingsDto body) {
+        return ApiResponse.success(settings.updateReceiptSettings(SecurityUtils.currentCompanyId(), body), SAVED);
     }
 
     @GetMapping("/theme")

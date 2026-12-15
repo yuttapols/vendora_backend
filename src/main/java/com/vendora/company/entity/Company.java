@@ -290,6 +290,14 @@ public class Company extends BaseEntity {
         return employeeCanViewReports;
     }
 
+    // Design ITER5 §4.2 (ST2). Checked by ReceiptSettingsDto and CompanySettingsService before; footer is stripped,
+    // null when empty.
+    public void changeReceiptSettings(short paperWidth, String footer, boolean kitchenTicketShowPrice) {
+        this.receiptPaperWidth = paperWidth;
+        this.receiptFooter = footer;
+        this.kitchenTicketShowPrice = kitchenTicketShowPrice;
+    }
+
     public short getReceiptPaperWidth() {
         return receiptPaperWidth;
     }
