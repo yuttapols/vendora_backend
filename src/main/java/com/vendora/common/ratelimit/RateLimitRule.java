@@ -2,7 +2,7 @@ package com.vendora.common.ratelimit;
 
 import java.time.Duration;
 
-// Limits from doc 08 §7, design ITER3 §9 and ITER4 §10.
+// Limits from doc 08 §7, design ITER3 §9, ITER4 §10 and ITER5 §8.
 public enum RateLimitRule {
     STAFF_LOGIN(10, Duration.ofMinutes(1), Scope.IP),
     CUSTOMER_AUTH(10, Duration.ofMinutes(1), Scope.IP_SLUG),
@@ -33,7 +33,9 @@ public enum RateLimitRule {
     PAYMENT_SUBMIT(5, Duration.ofMinutes(10), Scope.SERVICE),
     SLIP_UPLOAD(5, Duration.ofMinutes(10), Scope.SERVICE),
     // The key is the SHA-256 of the address, never the address itself.
-    ORDER_EMAIL(3, Duration.ofHours(1), Scope.SERVICE);
+    ORDER_EMAIL(3, Duration.ofHours(1), Scope.SERVICE),
+    // Design ITER5 §5: separate from ORDER_EMAIL so order mails do not use up the receipt quota. Same key.
+    RECEIPT_EMAIL(5, Duration.ofHours(1), Scope.SERVICE);
 
     public enum Scope {
         IP,
