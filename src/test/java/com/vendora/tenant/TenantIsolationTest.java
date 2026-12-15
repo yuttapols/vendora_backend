@@ -241,6 +241,16 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 .param("slip", slipB)
                 .query(Long.class)
                 .single();
+        // Review I5-S M1: a real receipt of shop B, so RC1 (billB) and RC2 (receiptB) have a row of B to leak. The app
+        // role may INSERT receipts (not UPDATE or DELETE them).
+        long receiptB = jdbc.sql("INSERT INTO receipts (company_id, bill_id, payment_id, receipt_no, snapshot)"
+                        + " VALUES (:cid, :bill, :payment, '2026-000001', CAST(:snapshot AS jsonb)) RETURNING id")
+                .param("cid", b)
+                .param("bill", billB)
+                .param("payment", paymentB)
+                .param("snapshot", "{\"v\":1,\"shop\":{\"name\":\"" + SECRET_OF_B + "\"}}")
+                .query(Long.class)
+                .single();
         return new Shops(
                 a,
                 b,
@@ -253,7 +263,8 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 tableB,
                 billB,
                 orderB,
-                paymentB);
+                paymentB,
+                receiptB);
     }
 
     private long insertId(String sql, long companyId) {
