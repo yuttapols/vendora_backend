@@ -21,12 +21,16 @@ import com.vendora.payment.model.PaymentMethod;
 import com.vendora.payment.model.PaymentStatus;
 import com.vendora.payment.repository.PaymentQueries;
 import com.vendora.payment.repository.PaymentRepository;
+import com.vendora.receipt.model.PaidPayment;
+import com.vendora.receipt.service.ReceiptIssuer;
 import com.vendora.report.service.SalesLedger;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,9 +39,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // Every change of a payment by the staff (design ITER4 §3.1-3.2, BR-PM1-8). Lock order of the system:
-// idempotency key, bill, payment, then the sales ledger (advisory lock of the shop, daily rows). The bill is
-// locked before the payment is loaded, so two staff pressing at the same time take turns and the second one
-// sees the new version (ER-000-005) or the new status (ER-005-001), never a 500.
+// idempotency key, bill, payment, then the sales ledger (advisory lock of the shop, daily rows), then the receipt
+// counter row and the receipt (design ITER5 §3.2). The bill is locked before the payment is loaded, so two staff
+// pressing at the same time take turns and the second one sees the new version (ER-000-005) or the new status
+// (ER-005-001), never a 500.
 @Service
 @Transactional
 public class PaymentConfirmation {
@@ -57,6 +62,7 @@ public class PaymentConfirmation {
     private final CompanySettingsService settings;
     private final ShopDirectory shops;
     private final SalesLedger ledger;
+    private final ReceiptIssuer receipts;
     private final AuditLogService audit;
     private final BillEvents events;
     private final Clock clock;
@@ -69,6 +75,7 @@ public class PaymentConfirmation {
             CompanySettingsService settings,
             ShopDirectory shops,
             SalesLedger ledger,
+            ReceiptIssuer receipts,
             AuditLogService audit,
             BillEvents events,
             Clock clock) {
@@ -79,6 +86,7 @@ public class PaymentConfirmation {
         this.settings = settings;
         this.shops = shops;
         this.ledger = ledger;
+        this.receipts = receipts;
         this.audit = audit;
         this.events = events;
         this.clock = clock;
@@ -102,13 +110,19 @@ public class PaymentConfirmation {
         Instant now = clock.instant();
         LocalDate day = LocalDate.ofInstant(now, shops.timezone(companyId));
         payment.confirm(staff.id(), now, day);
-        settle(companyId, bill.id(), payment, now);
+        String receiptNo = settle(companyId, staff.id(), bill.id(), payment, now);
         audit.record(
                 AuditAction.PAYMENT_CONFIRMED,
                 companyId,
                 "PAYMENT",
                 payment.getId(),
-                Map.of("method", payment.getMethod().name(), "amountSatang", payment.getAmountSatang()));
+                Map.of(
+                        "method",
+                        payment.getMethod().name(),
+                        "amountSatang",
+                        payment.getAmountSatang(),
+                        "receiptNo",
+                        receiptNo));
         events.publishAfterCommit(companyId, bill.id(), BillEvent.Type.PAYMENT_CONFIRMED);
         log.info("Payment {} confirmed for bill {}", payment.getId(), bill.id());
         return row(companyId, staff, paymentId);
@@ -150,7 +164,8 @@ public class PaymentConfirmation {
         if (bill.isTable() && bills.hasOtherOpenBill(companyId, bill.tableId(), bill.id())) {
             throw new BusinessException(ErrorCode.TABLE_HAS_OPEN_BILL);
         }
-        payment.voidPaid(why, staff.id(), clock.instant());
+        Instant now = clock.instant();
+        payment.voidPaid(why, staff.id(), now);
         bills.reopen(bill.id());
         ledger.apply(
                 companyId,
@@ -159,19 +174,15 @@ public class PaymentConfirmation {
                 payment.getMethod().name(),
                 payment.getAmountSatang(),
                 -1);
-        // Iteration 5: void the receipt here. Iteration 6: take back the points earned. Same transaction (BR-PM7).
-        audit.record(
-                AuditAction.PAYMENT_VOIDED,
-                companyId,
-                "PAYMENT",
-                payment.getId(),
-                Map.of(
-                        "amountSatang",
-                        payment.getAmountSatang(),
-                        "businessDate",
-                        payment.getBusinessDate().toString(),
-                        "reason",
-                        why));
+        // The receipt keeps its number and gets the same voided_at as the payment (BR-PM7, design ITER5 §3.1).
+        Optional<String> receiptNo = receipts.voidFor(companyId, payment.getId(), now);
+        // Iteration 6: take back the points earned. Same transaction (BR-PM7).
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("amountSatang", payment.getAmountSatang());
+        detail.put("businessDate", payment.getBusinessDate().toString());
+        detail.put("reason", why);
+        receiptNo.ifPresent(no -> detail.put("receiptNo", no));
+        audit.record(AuditAction.PAYMENT_VOIDED, companyId, "PAYMENT", payment.getId(), detail);
         events.publishAfterCommit(companyId, bill.id(), BillEvent.Type.PAYMENT_VOIDED);
         log.info("Payment {} voided for bill {}", payment.getId(), bill.id());
         return row(companyId, staff, paymentId);
@@ -198,13 +209,19 @@ public class PaymentConfirmation {
         LocalDate day = LocalDate.ofInstant(now, shops.timezone(companyId));
         Payment payment = payments.saveAndFlush(
                 Payment.cash(billId, bill.totalSatang(), cashReceived, staff.id(), now, day, idempotencyKey));
-        settle(companyId, billId, payment, now);
+        String receiptNo = settle(companyId, staff.id(), billId, payment, now);
         audit.record(
                 AuditAction.CASH_RECEIVED,
                 companyId,
                 "PAYMENT",
                 payment.getId(),
-                Map.of("amountSatang", payment.getAmountSatang(), "cashReceivedSatang", cashReceived));
+                Map.of(
+                        "amountSatang",
+                        payment.getAmountSatang(),
+                        "cashReceivedSatang",
+                        cashReceived,
+                        "receiptNo",
+                        receiptNo));
         events.publishAfterCommit(companyId, billId, BillEvent.Type.PAYMENT_CONFIRMED);
         log.info("Cash payment {} taken for bill {}", payment.getId(), billId);
         payments.flush();
@@ -253,8 +270,9 @@ public class PaymentConfirmation {
         return bill;
     }
 
-    // A payment that becomes PAID: close the bill and book the sale in this transaction.
-    private void settle(long companyId, long billId, Payment payment, Instant now) {
+    // A payment that becomes PAID: close the bill, book the sale and issue the receipt in this transaction (BR-PM5).
+    // The receipt comes last: its counter row is the last lock taken (design ITER5 §3.2). Returns the receipt number.
+    private String settle(long companyId, long staffId, long billId, Payment payment, Instant now) {
         bills.paid(billId, now);
         ledger.apply(
                 companyId,
@@ -263,7 +281,20 @@ public class PaymentConfirmation {
                 payment.getMethod().name(),
                 payment.getAmountSatang(),
                 1);
-        // Iteration 5: issue the receipt here. Iteration 6: earn points here. Same transaction (BR-PM5).
+        String receiptNo = receipts.issue(
+                companyId,
+                new PaidPayment(
+                        payment.getId(),
+                        billId,
+                        payment.getMethod().name(),
+                        payment.getAmountSatang(),
+                        payment.getCashReceivedSatang(),
+                        payment.getChangeSatang(),
+                        now,
+                        payment.getBusinessDate(),
+                        staffId));
+        // Iteration 6: earn points here. Same transaction (BR-PM5).
+        return receiptNo;
     }
 
     // The bill id without loading the payment, then the bill lock, then the payment under lock (design §3.1).

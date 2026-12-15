@@ -33,4 +33,9 @@ public class EmailLinks {
     public String order(String slug, String orderToken) {
         return storefront + "/s/" + slug + "/o/" + orderToken;
     }
+
+    // Design ITER5 §5: the online receipt of a bill, opened with the bill's public token.
+    public String receipt(String slug, String billToken) {
+        return storefront + "/s/" + slug + "/receipt/" + billToken;
+    }
 }

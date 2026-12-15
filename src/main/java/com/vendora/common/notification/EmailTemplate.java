@@ -4,7 +4,8 @@ public enum EmailTemplate {
     VERIFY_EMAIL("verify-email"),
     INVITE("invite"),
     RESET_PASSWORD("reset-password"),
-    ORDER_PLACED("order-placed");
+    ORDER_PLACED("order-placed"),
+    RECEIPT("receipt");
 
     private final String file;
 

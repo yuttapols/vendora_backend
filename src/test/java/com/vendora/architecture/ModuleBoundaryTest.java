@@ -29,10 +29,11 @@ class ModuleBoundaryTest {
             "inventory",
             "ordering",
             "payment",
+            "receipt",
             "report");
 
-    // Allowed directions (design ITER3 §1 adds ordering and payment, ITER4 §1 adds report); everything else is
-    // forbidden.
+    // Allowed directions (design ITER3 §1 adds ordering and payment, ITER4 §1 adds report, ITER5 §1 adds receipt);
+    // everything else is forbidden.
     static final Map<String, Set<String>> ALLOWED = Map.ofEntries(
             Map.entry("auth", Set.of("company", "staff", "loyalty")),
             Map.entry("platform", Set.of("company", "staff", "auth", "report")),
@@ -43,7 +44,8 @@ class ModuleBoundaryTest {
             Map.entry("catalog", Set.of("image")),
             Map.entry("inventory", Set.of("catalog")),
             Map.entry("ordering", Set.of("catalog", "inventory", "company")),
-            Map.entry("payment", Set.of("ordering", "company", "image", "report")),
+            Map.entry("payment", Set.of("ordering", "company", "image", "report", "receipt")),
+            Map.entry("receipt", Set.of("ordering", "company", "staff")),
             Map.entry("report", Set.of()));
 
     static JavaClasses main;

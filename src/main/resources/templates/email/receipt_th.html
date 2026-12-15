@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="th" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;padding:24px;background:#f5f5f4;font-family:'Noto Sans Thai',Arial,sans-serif;color:#1c1917">
+<div style="max-width:480px;margin:0 auto;padding:32px;background:#ffffff;border-radius:12px">
+    <p style="margin:0 0 24px;font-weight:bold">Vendora</p>
+    <h1 style="margin:0 0 16px;font-size:20px">ใบเสร็จรับเงิน</h1>
+    <p>ร้าน: <strong th:text="${shopName}"></strong></p>
+    <p style="font-size:13px;color:#57534e">เลขที่: <span th:text="${receiptNo}"></span></p>
+    <p style="font-size:13px;color:#57534e">เวลาชำระ: <span th:text="${paidAt}"></span></p>
+    <table style="width:100%;border-collapse:collapse">
+        <tr th:each="line : ${lines}">
+            <td style="padding:8px 0;border-top:1px solid #e7e5e4;vertical-align:top">
+                <span th:text="${line.quantity}"></span> x <span th:text="${line.name}"></span>
+                <div th:unless="${#strings.isEmpty(line.options)}" style="font-size:13px;color:#57534e" th:text="${line.options}"></div>
+            </td>
+            <td style="padding:8px 0;border-top:1px solid #e7e5e4;text-align:right;vertical-align:top;white-space:nowrap" th:text="${line.total}"></td>
+        </tr>
+        <tr th:if="${discount != null}">
+            <td style="padding:8px 0;border-top:1px solid #e7e5e4">ส่วนลด</td>
+            <td style="padding:8px 0;border-top:1px solid #e7e5e4;text-align:right;white-space:nowrap">-<span th:text="${discount}"></span> บาท</td>
+        </tr>
+        <tr>
+            <td style="padding:12px 0;border-top:2px solid #1c1917;font-weight:bold">ยอดสุทธิ</td>
+            <td style="padding:12px 0;border-top:2px solid #1c1917;font-weight:bold;text-align:right;white-space:nowrap"><span th:text="${total}"></span> บาท</td>
+        </tr>
+    </table>
+    <p style="font-size:13px;color:#57534e" th:switch="${method}">ชำระโดย:
+        <span th:case="'CASH'">เงินสด</span>
+        <span th:case="'PROMPTPAY'">พร้อมเพย์</span>
+        <span th:case="'BANK_TRANSFER'">โอนเงิน</span>
+    </p>
+    <p style="margin:24px 0">
+        <a th:href="${link}" style="display:inline-block;padding:12px 24px;background:#1c1917;color:#ffffff;text-decoration:none;border-radius:8px">ดูใบเสร็จ</a>
+    </p>
+    <p style="font-size:13px;color:#57534e;word-break:break-all" th:text="${link}"></p>
+    <p style="font-size:13px;color:#57534e">ใครที่มีลิงก์นี้ดูใบเสร็จได้ ถ้าคุณไม่ได้สั่งซื้อจากร้านนี้ ไม่ต้องทำอะไร</p>
+</div>
+</body>
+</html>
