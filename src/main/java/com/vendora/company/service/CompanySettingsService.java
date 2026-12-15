@@ -164,7 +164,26 @@ public class CompanySettingsService {
     }
 
     public ReceiptSettingsDto receiptSettings(long companyId) {
-        Company c = company(companyId);
+        return receiptSettings(company(companyId));
+    }
+
+    // ST2 (design ITER5 §4.2). Applies to receipts issued after the save only: an issued receipt keeps the footer of
+    // its snapshot. paperWidth and ticketShowPrice are read on every print.
+    @Transactional
+    public ReceiptSettingsDto updateReceiptSettings(long companyId, ReceiptSettingsDto dto) {
+        Integer width = dto.paperWidth();
+        if (width == null || (width != 58 && width != 80)) {
+            throw new InvalidFieldsException(List.of(new InvalidField("paperWidth", "Pattern", "validation.oneOf")));
+        }
+        Company company = company(companyId);
+        ReceiptSettingsDto before = receiptSettings(company);
+        company.changeReceiptSettings(width.shortValue(), dto.footer(), dto.ticketShowPrice());
+        ReceiptSettingsDto after = receiptSettings(company);
+        auditChange(companyId, "receipt", ChangedFields.between(before, after));
+        return after;
+    }
+
+    private static ReceiptSettingsDto receiptSettings(Company c) {
         return new ReceiptSettingsDto(
                 (int) c.getReceiptPaperWidth(), c.getReceiptFooter(), c.isKitchenTicketShowPrice());
     }

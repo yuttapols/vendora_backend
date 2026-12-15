@@ -22,6 +22,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByIdempotencyKey(UUID idempotencyKey);
 
+    // A query, unlike findById, always has the shop in its WHERE.
+    @Query("select o from ShopOrder o where o.id = :id")
+    Optional<Order> findRow(Long id);
+
     @Query("select o.id as id, o.billId as billId from ShopOrder o where o.id = :id")
     Optional<Ref> findRef(Long id);
 
