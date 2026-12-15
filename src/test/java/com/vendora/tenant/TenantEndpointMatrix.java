@@ -20,7 +20,10 @@ final class TenantEndpointMatrix {
         // No id in the path: shop A must only see and change its own data.
         SELF_SCOPED,
         // Same as SELF_SCOPED for changes that are not audited (catalog rows).
-        SELF_SCOPED_NO_AUDIT
+        SELF_SCOPED_NO_AUDIT,
+        // SELF_SCOPED for an event stream (SSE): the body never ends, so the test reads the status, the headers and
+        // the first event only, then hangs up.
+        STREAM
     }
 
     // Who sends the request: the owner of shop A, or a member of shop A.
@@ -41,7 +44,9 @@ final class TenantEndpointMatrix {
             long productB,
             long tableB,
             long billB,
-            long orderB) {}
+            long orderB,
+            // PENDING, of billB, with a slip.
+            long paymentB) {}
 
     record Probe(
             HttpMethod method,
@@ -142,6 +147,7 @@ final class TenantEndpointMatrix {
         notFound("POST", tables + "/{id}/regenerate-qr", null, s -> new Object[] {s.tableB()});
         notFound("PATCH", tables + "/{id}/ordering", Map.of("enabled", false), s -> new Object[] {s.tableB()});
         notFound("POST", tables + "/{id}/open-bill", null, s -> new Object[] {s.tableB()});
+        notFound("POST", tables + "/{id}/close-bill", null, s -> new Object[] {s.tableB()});
 
         String orders = "/api/v1/admin/orders";
         selfScoped("GET", orders, null);
@@ -151,6 +157,46 @@ final class TenantEndpointMatrix {
         }
         notFound("POST", orders + "/{id}/cancel", Map.of("version", 0, "reason", "X"), s -> new Object[] {s.orderB()});
         notFound("POST", "/api/v1/admin/bills/{id}/void", Map.of("reason", "X"), s -> new Object[] {s.billB()});
+        ROWS.put(
+                "GET /api/v1/admin/events",
+                new Probe(
+                        HttpMethod.GET,
+                        "/api/v1/admin/events",
+                        Expect.STREAM,
+                        s -> null,
+                        s -> new Object[0],
+                        Caller.STAFF_A));
+    }
+
+    // Iteration 4: payments of the back office (P1-P9). The test sends an Idempotency-Key with every request, which
+    // the cash and transfer endpoints of a bill require.
+    static {
+        String payments = "/api/v1/admin/payments";
+        selfScoped("GET", payments, null);
+        notFound("GET", payments + "/{id}", null, s -> new Object[] {s.paymentB()});
+        notFound("GET", payments + "/{id}/slip", null, s -> new Object[] {s.paymentB()});
+        notFound("POST", payments + "/{id}/confirm", Map.of("version", 0), s -> new Object[] {s.paymentB()});
+        for (String action : List.of("reject", "void")) {
+            notFound("POST", payments + "/{id}/" + action, Map.of("version", 0, "reason", "X"), s ->
+                    new Object[] {s.paymentB()});
+        }
+
+        String bill = "/api/v1/admin/bills/{billId}";
+        notFound("GET", bill, null, s -> new Object[] {s.billB()});
+        notFound("POST", bill + "/payments/cash", Map.of("cashReceivedSatang", 100), s -> new Object[] {s.billB()});
+        notFound("POST", bill + "/payments", Map.of("method", "PROMPTPAY"), s -> new Object[] {s.billB()});
+    }
+
+    // Iteration 4: reports (R1-R6). The CSV exports end, so they are read like any other response.
+    static {
+        String reports = "/api/v1/admin/reports";
+        String range = "from=2026-12-01&to=2026-12-14";
+        selfScoped("GET", reports + "/dashboard", null);
+        selfScopedQuery(reports + "/sales", range);
+        selfScopedQuery(reports + "/sales/export", range);
+        selfScopedQuery(reports + "/products", range);
+        selfScopedQuery(reports + "/stock", range);
+        selfScopedQuery(reports + "/stock/export", range);
     }
 
     static {
@@ -244,6 +290,19 @@ final class TenantEndpointMatrix {
                         path,
                         Expect.SELF_SCOPED_NO_AUDIT,
                         s -> body,
+                        s -> new Object[0],
+                        Caller.STAFF_A));
+    }
+
+    // A GET with required query parameters; the row's key is the path without them.
+    private static void selfScopedQuery(String path, String query) {
+        ROWS.put(
+                "GET " + path,
+                new Probe(
+                        HttpMethod.GET,
+                        path + "?" + query,
+                        Expect.SELF_SCOPED,
+                        s -> null,
                         s -> new Object[0],
                         Caller.STAFF_A));
     }
