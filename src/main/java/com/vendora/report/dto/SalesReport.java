@@ -22,7 +22,11 @@ public record SalesReport(
             long billCount,
             long orderCount,
             long itemsSold,
-            long avgBillSatang) {}
+            long avgBillSatang,
+            // Design ITER6 §10.4: discountSatang split by kind; the three add up to it.
+            long promoDiscountSatang,
+            long manualDiscountSatang,
+            long pointsDiscountSatang) {}
 
     public record Point(String period, long netSatang, long billCount, long orderCount, long itemsSold) {}
 }

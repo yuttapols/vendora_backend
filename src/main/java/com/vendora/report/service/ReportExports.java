@@ -55,6 +55,9 @@ public class ReportExports {
             "items",
             "gross",
             "discount",
+            "promoDiscount",
+            "manualDiscount",
+            "pointsDiscount",
             "net",
             "cash",
             "promptpay",
@@ -123,6 +126,9 @@ public class ReportExports {
                         .number(t.items())
                         .money(t.gross())
                         .money(t.discount())
+                        .money(t.promoDiscount())
+                        .money(t.manualDiscount())
+                        .money(t.pointsDiscount())
                         .money(t.net())
                         .money(t.cash())
                         .money(t.promptpay())
