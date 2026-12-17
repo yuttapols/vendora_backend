@@ -72,6 +72,8 @@ public enum ErrorCode {
     TENANT_MISMATCH(
             "ER-001-013", HttpStatus.FORBIDDEN, "Customer token belongs to a different shop than the one in the URL"),
     PERMISSION_DENIED("ER-001-014", HttpStatus.FORBIDDEN, "Shop setting does not grant this permission to employees"),
+    MEMBER_LOGIN_REQUIRED(
+            "ER-001-015", HttpStatus.UNAUTHORIZED, "Points can only be redeemed by a member who is signed in"),
     SLUG_TAKEN("ER-002-001", HttpStatus.CONFLICT, "Shop URL (slug) is already used by another shop"),
     SLUG_RESERVED("ER-002-002", HttpStatus.BAD_REQUEST, "Slug is a reserved word (admin, api, console, ...)"),
     SLUG_CHANGE_TOO_SOON("ER-002-003", HttpStatus.CONFLICT, "Slug was already changed within the last 30 days"),
@@ -124,9 +126,23 @@ public enum ErrorCode {
     SLIP_NOT_ALLOWED("ER-005-004", HttpStatus.CONFLICT, "Shop has disabled slip upload"),
     POINTS_DISABLED("ER-005-005", HttpStatus.CONFLICT, "Shop has not enabled loyalty points"),
     INSUFFICIENT_POINTS("ER-005-006", HttpStatus.CONFLICT, "Customer's points balance is lower than requested"),
-    POINTS_EXCEED_BILL("ER-005-007", HttpStatus.BAD_REQUEST, "Redeemed points would exceed the bill total"),
+    POINTS_EXCEED_BILL(
+            "ER-005-007",
+            HttpStatus.BAD_REQUEST,
+            "Redeemed points would exceed what is left of the bill after the promotion and the special discount"),
     POINTS_ALREADY_REDEEMED("ER-005-008", HttpStatus.CONFLICT, "Points were already redeemed on this bill"),
-    NOTHING_TO_PAY("ER-005-009", HttpStatus.CONFLICT, "Bill total is zero, so there is nothing to pay"),
+    NOTHING_TO_PAY("ER-005-009", HttpStatus.CONFLICT, "Bill has no items, or a transfer was asked for a total of zero"),
+    DISCOUNT_OVER_CAP(
+            "ER-005-010",
+            HttpStatus.CONFLICT,
+            "Employee discount is above the shop's cap, or the shop allows employees no discount"),
+    DISCOUNT_EXCEEDS_BILL(
+            "ER-005-011",
+            HttpStatus.BAD_REQUEST,
+            "Special discount is more than what is left of the bill, including points already redeemed"),
+    BILL_MEMBER_MISMATCH(
+            "ER-005-012", HttpStatus.CONFLICT, "Points are redeemed or removed on a bill of another member"),
+    MEMBER_NOT_ACTIVE("ER-005-013", HttpStatus.CONFLICT, "The member account to attach to the bill is disabled"),
     REPORT_RANGE_TOO_LARGE(
             "ER-006-001",
             HttpStatus.BAD_REQUEST,

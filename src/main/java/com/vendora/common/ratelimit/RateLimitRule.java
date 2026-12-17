@@ -2,7 +2,7 @@ package com.vendora.common.ratelimit;
 
 import java.time.Duration;
 
-// Limits from doc 08 §7, design ITER3 §9, ITER4 §10 and ITER5 §8.
+// Limits from doc 08 §7, design ITER3 §9, ITER4 §10, ITER5 §8 and ITER6 §13.
 public enum RateLimitRule {
     STAFF_LOGIN(10, Duration.ofMinutes(1), Scope.IP),
     CUSTOMER_AUTH(10, Duration.ofMinutes(1), Scope.IP_SLUG),
@@ -21,6 +21,8 @@ public enum RateLimitRule {
     // Design ITER4 §10: every slip view downloads the file from storage.
     SLIP_VIEW(60, Duration.ofMinutes(1), Scope.USER),
     REPORT_EXPORT(10, Duration.ofMinutes(1), Scope.SHOP),
+    // Design ITER6 §6.1: every page of the member list counts, so nobody pulls the whole list quickly.
+    CUSTOMER_SEARCH(60, Duration.ofMinutes(1), Scope.USER),
     // Keys below are passed by the service, not read from the request.
     INVITE_PER_SHOP(20, Duration.ofHours(1), Scope.SHOP),
     INVITE_PER_EMAIL(3, Duration.ofHours(1), Scope.EMAIL),
@@ -32,6 +34,8 @@ public enum RateLimitRule {
     REQUEST_BILL(10, Duration.ofMinutes(10), Scope.SERVICE),
     PAYMENT_SUBMIT(5, Duration.ofMinutes(10), Scope.SERVICE),
     SLIP_UPLOAD(5, Duration.ofMinutes(10), Scope.SERVICE),
+    // Design ITER6 §5.1: redeem and remove share one key (shop id and customer id), so they cannot be toggled fast.
+    POINTS_REDEEM(20, Duration.ofMinutes(10), Scope.SERVICE),
     // The key is the SHA-256 of the address, never the address itself.
     ORDER_EMAIL(3, Duration.ofHours(1), Scope.SERVICE),
     // Design ITER5 §5: separate from ORDER_EMAIL so order mails do not use up the receipt quota. The key is the shop
