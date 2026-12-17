@@ -71,6 +71,22 @@ public class BillDiscounts {
         long manualBefore = bill.getManualDiscountSatang();
         long pointsBefore = bill.getPointsDiscountSatang();
 
+        apply(companyId, bill);
+        // 5. A signal only; clients load the bill again.
+        boolean partsChanged = bill.getPromoDiscountSatang() != promoBefore
+                || bill.getManualDiscountSatang() != manualBefore
+                || bill.getPointsDiscountSatang() != pointsBefore;
+        if (partsChanged || cause.changesBill()) {
+            events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.BILL_UPDATED);
+        }
+        // 6. A bill whose total is now 0 closes itself.
+        return closeIfZero(companyId, bill, staffIdOrNull);
+    }
+
+    // Steps 1-4 of refresh only: no event and never closes the bill. For the Type A checkout after points are
+    // redeemed and before the order exists (design ITER6 §4.3), so the row keeps total = subtotal - discount if
+    // anything flushes before the refresh at the end of place.
+    public void apply(long companyId, Bill bill) {
         // 1. Phase 1 has no promotion. Phase 2 (I6-D) asks the promotion module here.
         long promo = 0;
         long afterPromo = bill.getSubtotalSatang() - promo;
@@ -86,14 +102,6 @@ public class BillDiscounts {
             points.returnRedeemed(companyId, member(bill), bill.getId(), refLabel(bill), returned, "bill changed");
             log.info("Points of bill {} returned: the bill went below their value", bill.getId());
         }
-        // 5. A signal only; clients load the bill again.
-        boolean partsChanged =
-                promo != promoBefore || manual != manualBefore || bill.getPointsDiscountSatang() != pointsBefore;
-        if (partsChanged || cause.changesBill()) {
-            events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.BILL_UPDATED);
-        }
-        // 6. A bill whose total is now 0 closes itself.
-        return closeIfZero(companyId, bill, staffIdOrNull);
     }
 
     // Design §4.4: closes the bill with a payment NONE when it has something on it and nothing to pay. A table bill
@@ -134,10 +142,14 @@ public class BillDiscounts {
     // Design §3.2: AMOUNT is cut to what is left; PERCENT is rounded down to the satang (BR-PR4).
     private static long manual(Bill bill, long afterPromo) {
         ManualDiscountType type = bill.getManualDiscountType();
-        if (type == null || afterPromo <= 0) {
+        return type == null ? 0 : manual(type, bill.getManualDiscountValue(), afterPromo);
+    }
+
+    // The same formula for a special discount about to be given (design §7 step 3).
+    static long manual(ManualDiscountType type, long value, long afterPromo) {
+        if (afterPromo <= 0) {
             return 0;
         }
-        long value = bill.getManualDiscountValue();
         return switch (type) {
             case AMOUNT -> Math.min(value, afterPromo);
             case PERCENT -> Math.multiplyExact(afterPromo, value) / 100;

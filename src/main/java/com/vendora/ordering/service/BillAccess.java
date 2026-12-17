@@ -124,7 +124,17 @@ public class BillAccess {
                 bill.getPaidAt(),
                 bill.getClosedAt(),
                 bill.getVoidReason(),
-                rows);
+                rows,
+                OrderViews.discounts(bill),
+                bill.getCustomerId(),
+                bill.getManualDiscountType() == null
+                        ? null
+                        : new AdminBillView.Manual(
+                                bill.getManualDiscountType().name(),
+                                bill.getManualDiscountValue(),
+                                bill.getManualDiscountReason(),
+                                bill.getManualDiscountByUserId(),
+                                bill.getManualDiscountAt()));
     }
 
     // Every change of a payment starts with this lock (design ITER3 §4.1). Nothing may have loaded the bill before

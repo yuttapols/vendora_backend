@@ -11,8 +11,10 @@ import com.vendora.common.persistence.AfterCommit;
 import com.vendora.common.tenant.ShopSlugResolver;
 import com.vendora.common.tenant.SlugPolicy;
 import com.vendora.company.dto.BusinessHourDto;
+import com.vendora.company.dto.DiscountSettingsDto;
 import com.vendora.company.dto.OrderingSettingsDto;
 import com.vendora.company.dto.PaymentSettingsDto;
+import com.vendora.company.dto.PointsSettingsDto;
 import com.vendora.company.dto.ProfileDto;
 import com.vendora.company.dto.ReceiptSettingsDto;
 import com.vendora.company.dto.ThemeDto;
@@ -169,6 +171,50 @@ public class CompanySettingsService {
         return new PointsRates(c.isPointsEnabled(), c.getPointsEarnSatangPerPoint(), c.getPointsRedeemSatangPerPoint());
     }
 
+    // PT1.
+    public PointsSettingsDto pointsSettings(long companyId) {
+        return pointsSettings(company(companyId));
+    }
+
+    // PT2 (design ITER6 §8). Applies to bills paid or redeemed after the save (BR-PT6): rates are read when used,
+    // and an open bill keeps the worth of points already redeemed on it. Points off stops earning and new
+    // redemptions only. No cache holds these values: the public shop and the rates are read from the DB.
+    @Transactional
+    public PointsSettingsDto updatePointsSettings(long companyId, PointsSettingsDto dto) {
+        Company company = company(companyId);
+        PointsSettingsDto before = pointsSettings(company);
+        company.changePoints(dto.enabled(), dto.earnSatangPerPoint(), dto.redeemSatangPerPoint());
+        PointsSettingsDto after = pointsSettings(company);
+        auditValues(companyId, "points", before, after);
+        return after;
+    }
+
+    private static PointsSettingsDto pointsSettings(Company c) {
+        return new PointsSettingsDto(
+                c.isPointsEnabled(), c.getPointsEarnSatangPerPoint(), c.getPointsRedeemSatangPerPoint());
+    }
+
+    // DS1. Also what the special discount of an employee is checked against (design ITER6 §7 step 4).
+    public DiscountSettingsDto discountSettings(long companyId) {
+        return discountSettings(company(companyId));
+    }
+
+    // DS2. The caps are checked when a discount is given, so a new cap does not change a discount already given.
+    @Transactional
+    public DiscountSettingsDto updateDiscountSettings(long companyId, DiscountSettingsDto dto) {
+        Company company = company(companyId);
+        DiscountSettingsDto before = discountSettings(company);
+        company.changeEmployeeDiscountCaps(
+                dto.employeeMaxSatang(), dto.employeeMaxPercent().shortValue());
+        DiscountSettingsDto after = discountSettings(company);
+        auditValues(companyId, "discounts", before, after);
+        return after;
+    }
+
+    private static DiscountSettingsDto discountSettings(Company c) {
+        return new DiscountSettingsDto(c.getEmployeeDiscountMaxSatang(), (int) c.getEmployeeDiscountMaxPercent());
+    }
+
     public ReceiptSettingsDto receiptSettings(long companyId) {
         return receiptSettings(company(companyId));
     }
@@ -309,6 +355,18 @@ public class CompanySettingsService {
                     "COMPANY",
                     companyId,
                     Map.of("section", section, "fields", fields));
+        }
+    }
+
+    // Design ITER6 §8: the values before and after, which are rates and caps, not personal data.
+    private void auditValues(long companyId, String section, Object before, Object after) {
+        if (!before.equals(after)) {
+            audit.record(
+                    AuditAction.SETTINGS_UPDATED,
+                    companyId,
+                    "COMPANY",
+                    companyId,
+                    Map.of("section", section, "before", before, "after", after));
         }
     }
 

@@ -53,12 +53,38 @@ public class PointsLedger {
 
     // Design §5.1 step 6. The caller has checked the bill, the rate and that points > 0. Returns the balance after.
     public int redeem(long companyId, long customerId, long billId, String refLabel, int points) {
+        Taken taken = take(companyId, customerId, points);
+        record(taken, billId, refLabel);
+        return taken.balanceAfter();
+    }
+
+    // Points taken off a member for a bill whose REDEEM row is not written yet: see take().
+    public record Taken(long customerId, int points, int balanceAfter) {}
+
+    // The first half of redeem, for the Type A checkout (design §4.3): the member's row is changed (and locked) before
+    // the queue counter, but the queue number, which the REDEEM row shows the member, exists only after it. The
+    // caller must call record() in the same transaction; a rollback undoes both. ER-005-006 when the balance is too
+    // low or the member is not ACTIVE.
+    public Taken take(long companyId, long customerId, int points) {
         requirePositive(points);
         int balance = queries.takeFromActive(companyId, customerId, points)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INSUFFICIENT_POINTS));
-        write(customerId, billId, null, PointType.REDEEM, -points, balance, null, refLabel, null);
-        log.info("Member {} redeemed {} points on bill {}", customerId, points, billId);
-        return balance;
+        return new Taken(customerId, points, balance);
+    }
+
+    // The second half of redeem: the REDEEM row of points taken by take().
+    public void record(Taken taken, long billId, String refLabel) {
+        write(
+                taken.customerId(),
+                billId,
+                null,
+                PointType.REDEEM,
+                -taken.points(),
+                taken.balanceAfter(),
+                null,
+                refLabel,
+                null);
+        log.info("Member {} redeemed {} points on bill {}", taken.customerId(), taken.points(), billId);
     }
 
     // Points redeemed on a bill go back to the member (design §5.4, §4.5): removed before paying, more than what is

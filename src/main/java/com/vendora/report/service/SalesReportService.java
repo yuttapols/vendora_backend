@@ -51,7 +51,10 @@ public class SalesReportService {
                 total.bills(),
                 total.orders(),
                 total.items(),
-                total.avgBill());
+                total.avgBill(),
+                total.promoDiscount(),
+                total.manualDiscount(),
+                total.pointsDiscount());
         return new SalesReport(
                 granularity,
                 range.from(),

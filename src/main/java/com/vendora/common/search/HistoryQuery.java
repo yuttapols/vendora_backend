@@ -86,6 +86,35 @@ public final class HistoryQuery {
             params.put("hqName", Text.likeContains(text));
             return "(" + String.join(" OR ", or) + ")";
         }
+
+        // The member list (design ITER6 §6.1): the name always; the phone by the same rules as above; the email when
+        // the text has an @, any part of it for the shop admin, the whole address only (citext =) for an employee,
+        // who sees it masked. emailColumn must be citext.
+        public String memberCondition(
+                String phoneColumn, String nameColumn, String emailColumn, Map<String, Object> params) {
+            List<String> or = new ArrayList<>();
+            if (text.indexOf('@') >= 0) {
+                if (fullPhones) {
+                    or.add(emailColumn + " ILIKE :hqEmail ESCAPE '\\'");
+                    params.put("hqEmail", Text.likeContains(text));
+                } else {
+                    or.add(emailColumn + " = CAST(:hqEmail AS citext)");
+                    params.put("hqEmail", text);
+                }
+            } else if (fullPhones && PHONE.matcher(text).matches()) {
+                or.add(phoneColumn + " LIKE :hqPhone");
+                params.put("hqPhone", "%" + text + "%");
+            } else if (!fullPhones && LAST_FOUR.matcher(text).matches()) {
+                or.add("right(" + phoneColumn + ", 4) = :hqPhone");
+                params.put("hqPhone", text);
+            } else if (!fullPhones && WHOLE_PHONE.matcher(text).matches()) {
+                or.add(phoneColumn + " = :hqPhone");
+                params.put("hqPhone", text);
+            }
+            or.add(nameColumn + " ILIKE :hqName ESCAPE '\\'");
+            params.put("hqName", Text.likeContains(text));
+            return "(" + String.join(" OR ", or) + ")";
+        }
     }
 
     private HistoryQuery() {}

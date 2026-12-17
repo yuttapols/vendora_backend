@@ -48,7 +48,9 @@ final class TenantEndpointMatrix {
             // PENDING, of billB, with a slip.
             long paymentB,
             // Of billB and paymentB; its snapshot holds SECRET_OF_B.
-            long receiptB) {}
+            long receiptB,
+            // A member of shop B (Iteration 6: CU2-CU4).
+            long customerB) {}
 
     record Probe(
             HttpMethod method,
@@ -216,6 +218,36 @@ final class TenantEndpointMatrix {
                 Map.of("paperWidth", 58, "footer", "Thanks", "ticketShowPrice", true));
     }
 
+    // Iteration 6 phase 1: points and discount settings (PT, DS), members (CU1-CU4) and the discounts of a bill
+    // (BL1-BL4). BL1 with a member of shop B on a bill of shop B: the bill is the 404.
+    static {
+        selfScoped("GET", "/api/v1/admin/settings/points", null);
+        selfScoped(
+                "PUT",
+                "/api/v1/admin/settings/points",
+                Map.of("enabled", true, "earnSatangPerPoint", 2500, "redeemSatangPerPoint", 100));
+        selfScoped("GET", "/api/v1/admin/settings/discounts", null);
+        selfScoped(
+                "PUT", "/api/v1/admin/settings/discounts", Map.of("employeeMaxSatang", 5000, "employeeMaxPercent", 10));
+
+        String customers = "/api/v1/admin/customers";
+        selfScoped("GET", customers, null);
+        notFound("GET", customers + "/{id}", null, s -> new Object[] {s.customerB()});
+        notFound("GET", customers + "/{id}/points", null, s -> new Object[] {s.customerB()});
+        notFound("POST", customers + "/{id}/points/adjust", Map.of("points", 10, "note", "X"), s ->
+                new Object[] {s.customerB()});
+
+        String bill = "/api/v1/admin/bills/{billId}";
+        notFound("PATCH", bill + "/customer", Map.of("version", 0), s -> new Object[] {s.billB()});
+        notFound(
+                "PUT",
+                bill + "/manual-discount",
+                Map.of("type", "AMOUNT", "value", 10, "reason", "X", "version", 0),
+                s -> new Object[] {s.billB()});
+        notFoundQuery("DELETE", bill + "/manual-discount", "version=0", s -> new Object[] {s.billB()});
+        notFoundQuery("DELETE", bill + "/points", "version=0", s -> new Object[] {s.billB()});
+    }
+
     static {
         String shop = "/api/v1/public/shops/{slug}";
         TOKEN_ROWS.put("GET " + shop + "/orders/{orderToken}", null);
@@ -249,6 +281,12 @@ final class TenantEndpointMatrix {
         customer("PATCH", base + "/me", Map.of("displayName", "Hacked", "locale", "en"));
         customer("PUT", base + "/me/phone", Map.of("phone", "0833333333", "currentPassword", "Latte2026z"));
         customer("POST", base + "/me/password", Map.of("currentPassword", "Latte2026z", "newPassword", "Mocha2026z"));
+        // Iteration 6: CP1-CP4. TenantFilter refuses the member of shop A before the bill token is looked at.
+        customer("GET", base + "/me/points", null);
+        String points = base + "/bills/{billToken}/points";
+        customerWithToken("GET", points, null);
+        customerWithToken("PUT", points, Map.of("points", 1));
+        customerWithToken("DELETE", points, null);
     }
 
     private TenantEndpointMatrix() {}
@@ -277,10 +315,35 @@ final class TenantEndpointMatrix {
                         Caller.CUSTOMER_A));
     }
 
+    private static void customerWithToken(String method, String path, Object body) {
+        ROWS.put(
+                method + " " + path,
+                new Probe(
+                        HttpMethod.valueOf(method),
+                        path,
+                        Expect.FORBIDDEN,
+                        s -> body,
+                        s -> new Object[] {"shop-b", "b".repeat(32)},
+                        Caller.CUSTOMER_A));
+    }
+
     private static void notFound(String method, String path, Object body, Function<Shops, Object[]> pathVars) {
         ROWS.put(
                 method + " " + path,
                 new Probe(HttpMethod.valueOf(method), path, Expect.NOT_FOUND, s -> body, pathVars, Caller.STAFF_A));
+    }
+
+    // A request with required query parameters; the row's key is the path without them.
+    private static void notFoundQuery(String method, String path, String query, Function<Shops, Object[]> pathVars) {
+        ROWS.put(
+                method + " " + path,
+                new Probe(
+                        HttpMethod.valueOf(method),
+                        path + "?" + query,
+                        Expect.NOT_FOUND,
+                        s -> null,
+                        pathVars,
+                        Caller.STAFF_A));
     }
 
     // The id of shop B is in the body.

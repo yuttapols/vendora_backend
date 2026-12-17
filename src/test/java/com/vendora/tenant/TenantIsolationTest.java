@@ -194,7 +194,7 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 .param("s", SECRET_OF_B)
                 .param("b", b)
                 .update();
-        TestDataFactory.customer(jdbc, b, "0811111111");
+        long customerB = TestDataFactory.customer(jdbc, b, "0811111111");
         jdbc.sql("UPDATE company_payment_settings SET promptpay_account_name = :s WHERE company_id = :b")
                 .param("s", SECRET_OF_B)
                 .param("b", b)
@@ -264,7 +264,8 @@ class TenantIsolationTest extends AbstractIntegrationTest {
                 billB,
                 orderB,
                 paymentB,
-                receiptB);
+                receiptB,
+                customerB);
     }
 
     private long insertId(String sql, long companyId) {

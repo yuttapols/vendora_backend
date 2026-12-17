@@ -11,9 +11,12 @@ import com.vendora.common.search.HistoryQuery;
 import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.security.Masking;
 import com.vendora.common.tenant.ShopDirectory;
+import com.vendora.company.dto.DiscountSettingsDto;
 import com.vendora.company.service.CompanySettingsService;
 import com.vendora.image.model.SlipContent;
 import com.vendora.image.service.ImageService;
+import com.vendora.loyalty.service.MemberLookup;
+import com.vendora.ordering.dto.AdminBillView;
 import com.vendora.ordering.service.BillAccess;
 import com.vendora.payment.dto.AdminBill;
 import com.vendora.payment.dto.AdminPaymentRow;
@@ -47,6 +50,7 @@ public class AdminPaymentService {
     private final ShopDirectory shops;
     private final ImageService images;
     private final AuditLogService audit;
+    private final MemberLookup members;
     private final Clock clock;
     private final Semaphore slipDownloads = new Semaphore(MAX_SLIP_DOWNLOADS);
     private final ShopPermits slipDownloadsOfShop = new ShopPermits(MAX_SLIP_DOWNLOADS_PER_SHOP);
@@ -58,6 +62,7 @@ public class AdminPaymentService {
             ShopDirectory shops,
             ImageService images,
             AuditLogService audit,
+            MemberLookup members,
             Clock clock) {
         this.queries = queries;
         this.bills = bills;
@@ -65,6 +70,7 @@ public class AdminPaymentService {
         this.shops = shops;
         this.images = images;
         this.audit = audit;
+        this.members = members;
         this.clock = clock;
     }
 
@@ -106,12 +112,41 @@ public class AdminPaymentService {
     }
 
     // P9. The bill id must be of this shop: BillAccess reads through @TenantId and the SQL has company_id.
+    // Design ITER6 §10.3: the member (phone masked for an employee), the special discount with who gave it, and
+    // the employee's caps when the caller is an employee.
     public AdminBill bill(long companyId, CurrentPrincipal staff, long billId) {
-        var view = bills.adminView(companyId, billId);
+        AdminBillView view = bills.adminView(companyId, billId);
         List<AdminPaymentRow> rows = queries.ofBill(companyId, billId).stream()
                 .map(r -> masked(r, staff))
                 .toList();
-        return AdminBill.of(view, settings.payment(companyId).enabledMethods(), rows);
+        boolean admin = ADMIN.equals(staff.role());
+        AdminBill.BillMember member = view.customerId() == null
+                ? null
+                : members.member(companyId, view.customerId())
+                        .map(m -> new AdminBill.BillMember(
+                                m.id(),
+                                m.displayName(),
+                                admin || m.phone() == null ? m.phone() : Masking.phone(m.phone()),
+                                m.pointsBalance()))
+                        .orElse(null);
+        AdminBillView.Manual manual = view.manual();
+        AdminBill.ManualDiscount manualDiscount = manual == null
+                ? null
+                : new AdminBill.ManualDiscount(
+                        manual.type(),
+                        manual.value(),
+                        manual.reason(),
+                        manual.byUserId() == null
+                                ? null
+                                : queries.staffName(companyId, manual.byUserId())
+                                        .orElse(null),
+                        manual.at());
+        AdminBill.DiscountCap cap = null;
+        if (!admin) {
+            DiscountSettingsDto caps = settings.discountSettings(companyId);
+            cap = new AdminBill.DiscountCap(caps.employeeMaxSatang(), caps.employeeMaxPercent());
+        }
+        return AdminBill.of(view, settings.payment(companyId).enabledMethods(), rows, member, manualDiscount, cap);
     }
 
     // P3. No transaction: the download from storage must not hold a database connection (design ITER4 §11).
