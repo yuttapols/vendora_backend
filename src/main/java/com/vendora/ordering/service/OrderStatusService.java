@@ -43,6 +43,7 @@ public class OrderStatusService {
     private final OrderItemRepository items;
     private final OrderStock stock;
     private final BillPayments payments;
+    private final BillDiscounts discounts;
     private final ShopOrderingService shops;
     private final AdminOrderService admin;
     private final AuditLogService audit;
@@ -56,6 +57,7 @@ public class OrderStatusService {
             OrderItemRepository items,
             OrderStock stock,
             BillPayments payments,
+            BillDiscounts discounts,
             ShopOrderingService shops,
             AdminOrderService admin,
             AuditLogService audit,
@@ -67,6 +69,7 @@ public class OrderStatusService {
         this.items = items;
         this.stock = stock;
         this.payments = payments;
+        this.discounts = discounts;
         this.shops = shops;
         this.admin = admin;
         this.audit = audit;
@@ -92,13 +95,14 @@ public class OrderStatusService {
         return changed(companyId, staff, locked);
     }
 
-    // BR-QA2. A bill of 0 baht has nothing to pay and never becomes PAID (design ITER3 Q9).
+    // BR-QA2. A bill with nothing on it (subtotal 0) never becomes PAID (design ITER3 Q9). A bill whose discounts
+    // cover it is closed with a payment NONE (design ITER6 §4.4), so it is PAID like any other.
     public AdminOrderDto complete(long companyId, CurrentPrincipal staff, long orderId, int version) {
         Locked locked = lock(orderId, version);
         Order order = locked.order();
         requireStatus(order.getChannel() == OrderChannel.QUEUE && order.getStatus() == OrderStatus.READY);
         Bill bill = locked.bill();
-        if (bill.getTotalSatang() > 0 && bill.getPaymentStatus() != BillPaymentStatus.PAID) {
+        if (bill.getSubtotalSatang() > 0 && bill.getPaymentStatus() != BillPaymentStatus.PAID) {
             throw new BusinessException(ErrorCode.BILL_NOT_PAID);
         }
         order.finish(OrderStatus.COMPLETED, clock.instant());
@@ -132,13 +136,21 @@ public class OrderStatusService {
         stock.restore(companyId, unfinished.stream().map(Order::getId).toList(), staff.id());
         unfinished.forEach(o -> o.cancel(reason, staff.id(), now));
         rejectPending(companyId, bill, reason, staff.id());
+        int pointsReturned = bill.getPointsRedeemed();
+        discounts.returnPointsOfVoidedBill(companyId, bill);
         bill.cancel(reason, now);
         audit.record(
                 AuditAction.BILL_VOIDED,
                 companyId,
                 "BILL",
                 billId,
-                Map.of("cancelledOrders", unfinished.size(), "totalSatang", bill.getTotalSatang()));
+                Map.of(
+                        "cancelledOrders",
+                        unfinished.size(),
+                        "totalSatang",
+                        bill.getTotalSatang(),
+                        "pointsReturned",
+                        pointsReturned));
         publish(companyId, bill, BillEvent.Type.BILL_CLOSED);
     }
 
@@ -172,11 +184,15 @@ public class OrderStatusService {
                 messages.in(SupportedLocales.fromTag(order.getLocale()), "payment.rejectReason.orderCancelled");
         rejectPending(companyId, bill, cancelled, staffId);
         if (order.getChannel() == OrderChannel.QUEUE) {
+            // Design ITER6 §4.5: the points redeemed on the bill go back before it is voided.
+            discounts.returnPointsOfVoidedBill(companyId, bill);
             bill.cancel(reason == null ? cancelled : reason, now);
             publish(companyId, bill, BillEvent.Type.BILL_CLOSED);
         } else {
-            // The query flushes the cancelled order first, so it is no longer in the sum.
+            // The query flushes the cancelled order first, so it is no longer in the sum. Points worth more than
+            // what is left go back whole; a requested bill left at 0 closes (design ITER6 §3.3, §5.4).
             bill.changeSubtotal(orders.sumOfBill(bill.getId()));
+            discounts.refresh(companyId, bill, now, BillDiscounts.Cause.ORDER_CANCELLED, staffId);
         }
     }
 

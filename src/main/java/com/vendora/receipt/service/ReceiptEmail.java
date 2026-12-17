@@ -80,13 +80,33 @@ class ReceiptEmail {
         payload.put("paidAt", TIME.format(receipt.payment().paidAt().atZone(zone)));
         payload.put(
                 "lines", receipt.lines().stream().map(l -> line(language, l)).toList());
-        if (receipt.discountSatang() > 0) {
+        // Design ITER6 §10.2: one line per kind of discount. A receipt with discounts but no lines (issued before
+        // Iteration 6, never mailed again) keeps the single "discount" line.
+        List<ReceiptSnapshot.Discount> discounts = receipt.discounts() == null ? List.of() : receipt.discounts();
+        if (!discounts.isEmpty()) {
+            payload.put(
+                    "discounts",
+                    discounts.stream().map(d -> discount(language, d)).toList());
+        } else if (receipt.discountSatang() > 0) {
             payload.put("discount", baht(receipt.discountSatang()));
+        }
+        if (receipt.pointsEarned() != null && receipt.pointsEarned() > 0) {
+            payload.put("pointsEarned", receipt.pointsEarned());
         }
         payload.put("total", baht(receipt.totalSatang()));
         payload.put("method", receipt.payment().method());
         payload.put("link", links.receipt(slug, billToken));
         outbox.enqueue(companyId, EmailTemplate.RECEIPT, recipient, locale, payload);
+    }
+
+    // kind picks the text in the template; label is the promotion name only, never the reason of a special discount.
+    private static Map<String, Object> discount(Locale language, ReceiptSnapshot.Discount d) {
+        Map<String, Object> line = new HashMap<>();
+        line.put("kind", d.kind());
+        line.put("label", d.label() == null ? null : LocalText.of(language, d.label(), d.labelEn()));
+        line.put("points", d.points());
+        line.put("amount", baht(d.amountSatang()));
+        return line;
     }
 
     private static Map<String, Object> line(Locale language, ReceiptSnapshot.Line l) {

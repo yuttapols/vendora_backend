@@ -13,7 +13,6 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -43,15 +42,6 @@ public class OrderQueries {
                 .param("key", key.toString())
                 .query((rs, n) -> 1)
                 .list();
-    }
-
-    // Customers belong to the loyalty module, which ordering may not call; the name is all an order needs.
-    public Optional<String> memberName(long cid, long customerId) {
-        return jdbc.sql("SELECT display_name FROM customers WHERE company_id = :cid AND id = :id")
-                .param("cid", cid)
-                .param("id", customerId)
-                .query(String.class)
-                .optional();
     }
 
     // Newest first; asks for one row more than size so the caller knows whether a next page exists.

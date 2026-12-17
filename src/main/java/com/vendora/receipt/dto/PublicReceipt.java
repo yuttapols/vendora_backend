@@ -7,7 +7,8 @@ import java.util.List;
 
 // RC3 (design ITER5 §4.1): what a holder of the bill link sees. The snapshot without the name of the staff who took
 // the money (design §2 rule 5), plus whether the receipt was voided. No ids, no customer data (the snapshot has
-// none). Nulls are written, as in the contract.
+// none). Nulls are written, as in the contract. discounts and pointsEarned (design ITER6 §10.2): [] and 0 for a
+// receipt issued before Iteration 6.
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record PublicReceipt(
         String receiptNo,
@@ -22,7 +23,9 @@ public record PublicReceipt(
         int pointsRedeemed,
         long totalSatang,
         Payment payment,
-        String footer) {
+        String footer,
+        List<ReceiptSnapshot.Discount> discounts,
+        int pointsEarned) {
 
     // ReceiptSnapshot.Payment without receivedBy.
     @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -47,6 +50,8 @@ public record PublicReceipt(
                         ? null
                         : new Payment(
                                 p.method(), p.amountSatang(), p.cashReceivedSatang(), p.changeSatang(), p.paidAt()),
-                s.footer());
+                s.footer(),
+                s.discounts() == null ? List.of() : s.discounts(),
+                s.pointsEarned() == null ? 0 : s.pointsEarned());
     }
 }
