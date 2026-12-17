@@ -4,10 +4,12 @@ import com.vendora.common.response.ApiResponse;
 import com.vendora.common.response.MessageKey;
 import com.vendora.common.security.SecurityUtils;
 import com.vendora.company.dto.BusinessHourDto;
+import com.vendora.company.dto.DiscountSettingsDto;
 import com.vendora.company.dto.LogoDto;
 import com.vendora.company.dto.OpenStateRequest;
 import com.vendora.company.dto.OrderingSettingsDto;
 import com.vendora.company.dto.PaymentSettingsDto;
+import com.vendora.company.dto.PointsSettingsDto;
 import com.vendora.company.dto.ProfileDto;
 import com.vendora.company.dto.ReceiptSettingsDto;
 import com.vendora.company.dto.ThemeDto;
@@ -108,6 +110,30 @@ public class SettingsController {
     @PutMapping("/receipt")
     public ApiResponse<ReceiptSettingsDto> updateReceipt(@Valid @RequestBody ReceiptSettingsDto body) {
         return ApiResponse.success(settings.updateReceiptSettings(SecurityUtils.currentCompanyId(), body), SAVED);
+    }
+
+    // PT1, PT2 (design ITER6 §8): the owner only, like every setting here.
+    @GetMapping("/points")
+    public ApiResponse<PointsSettingsDto> points() {
+        return ApiResponse.success(settings.pointsSettings(SecurityUtils.currentCompanyId()));
+    }
+
+    @PutMapping("/points")
+    public ApiResponse<PointsSettingsDto> updatePoints(@Valid @RequestBody PointsSettingsDto body) {
+        return ApiResponse.success(settings.updatePointsSettings(SecurityUtils.currentCompanyId(), body), SAVED);
+    }
+
+    // DS1, DS2 (design ITER6 §7, §8): the caps of an employee's special discount.
+    @GetMapping("/discounts")
+    public ApiResponse<DiscountSettingsDto> discounts() {
+        return ApiResponse.success(settings.discountSettings(SecurityUtils.currentCompanyId()));
+    }
+
+    @PutMapping("/discounts")
+    public ApiResponse<DiscountSettingsDto> updateDiscounts(@Valid @RequestBody DiscountSettingsDto body) {
+        return ApiResponse.success(
+                settings.updateDiscountSettings(SecurityUtils.currentCompanyId(), body),
+                MessageKey.of("success.discount.saved"));
     }
 
     @GetMapping("/theme")

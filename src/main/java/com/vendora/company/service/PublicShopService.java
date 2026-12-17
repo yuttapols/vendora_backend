@@ -73,6 +73,9 @@ public class PublicShopService {
                 methods,
                 Capabilities.of(c.getShopType(), c.isPointsEnabled()).stream()
                         .map(Enum::name)
-                        .toList());
+                        .toList(),
+                c.isPointsEnabled()
+                        ? new PublicShopDto.Points(c.getPointsEarnSatangPerPoint(), c.getPointsRedeemSatangPerPoint())
+                        : null);
     }
 }

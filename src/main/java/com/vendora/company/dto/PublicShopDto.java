@@ -17,4 +17,9 @@ public record PublicShopDto(
         boolean isOpenNow,
         String closedReason,
         List<String> paymentMethods,
-        List<String> capabilities) {}
+        List<String> capabilities,
+        // Design ITER6 §8: null when the shop has points off.
+        Points points) {
+
+    public record Points(int earnSatangPerPoint, int redeemSatangPerPoint) {}
+}

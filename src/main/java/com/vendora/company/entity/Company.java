@@ -318,6 +318,19 @@ public class Company extends BaseEntity {
         return kitchenTicketShowPrice;
     }
 
+    // PT2 (design ITER6 §8). The ranges are checked by the DTO and by ck_companies_points_rates.
+    public void changePoints(boolean enabled, int earnSatangPerPoint, int redeemSatangPerPoint) {
+        this.pointsEnabled = enabled;
+        this.pointsEarnSatangPerPoint = earnSatangPerPoint;
+        this.pointsRedeemSatangPerPoint = redeemSatangPerPoint;
+    }
+
+    // DS2 (design ITER6 §7, §8). The ranges are checked by the DTO and by the CHECKs of V20.
+    public void changeEmployeeDiscountCaps(long maxSatang, short maxPercent) {
+        this.employeeDiscountMaxSatang = maxSatang;
+        this.employeeDiscountMaxPercent = maxPercent;
+    }
+
     public boolean isPointsEnabled() {
         return pointsEnabled;
     }
