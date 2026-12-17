@@ -32,7 +32,9 @@ public class Customer extends TenantScopedEntity {
     @Column(nullable = false, length = 5)
     private String locale;
 
-    @Column(name = "points_balance", nullable = false)
+    // Changed only with SQL through PointsQueries (design ITER6 §4): a full-row UPDATE of a stale entity would
+    // otherwise write back an old balance.
+    @Column(name = "points_balance", nullable = false, updatable = false)
     private int pointsBalance;
 
     @Enumerated(EnumType.STRING)

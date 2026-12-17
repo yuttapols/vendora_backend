@@ -163,6 +163,12 @@ public class CompanySettingsService {
                 c.getSlug());
     }
 
+    // Design ITER6 §4.1: the rates read at the moment points are earned or redeemed (BR-PT6).
+    public PointsRates points(long companyId) {
+        Company c = company(companyId);
+        return new PointsRates(c.isPointsEnabled(), c.getPointsEarnSatangPerPoint(), c.getPointsRedeemSatangPerPoint());
+    }
+
     public ReceiptSettingsDto receiptSettings(long companyId) {
         return receiptSettings(company(companyId));
     }
