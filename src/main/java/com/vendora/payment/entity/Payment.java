@@ -123,6 +123,21 @@ public class Payment extends TenantScopedEntity {
         return p;
     }
 
+    // Design ITER6 §4.4: a bill with a total of 0, PAID at once with amount 0 and no idempotency key
+    // (ck_payments_none).
+    // createdByType: SYSTEM when an action closed it by itself, STAFF when the staff pressed "close". confirmedBy: the
+    // staff behind the action, or null (allowed for SYSTEM only, ck_payments_paid_by).
+    public static Payment none(
+            long billId, String createdByType, Long createdByUserId, Long confirmedBy, Instant now, LocalDate day) {
+        Payment p = submitted(billId, PaymentMethod.NONE, 0, createdByType, null);
+        p.createdByUserId = createdByUserId;
+        p.status = PaymentStatus.PAID;
+        p.confirmedByUserId = confirmedBy;
+        p.confirmedAt = now;
+        p.businessDate = day;
+        return p;
+    }
+
     // PENDING -> PAID (BR-PM4). The caller checks the status first.
     public void confirm(long staffId, Instant now, LocalDate businessDate) {
         status = PaymentStatus.PAID;

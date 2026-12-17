@@ -56,6 +56,7 @@ public class TableOrderService {
     private final OrderRepository orders;
     private final OrderItemRepository items;
     private final BillAccess billAccess;
+    private final BillDiscounts discounts;
     private final BillEvents events;
     private final Clock clock;
 
@@ -69,6 +70,7 @@ public class TableOrderService {
             OrderRepository orders,
             OrderItemRepository items,
             BillAccess billAccess,
+            BillDiscounts discounts,
             BillEvents events,
             Clock clock) {
         this.shops = shops;
@@ -80,6 +82,7 @@ public class TableOrderService {
         this.orders = orders;
         this.items = items;
         this.billAccess = billAccess;
+        this.discounts = discounts;
         this.events = events;
         this.clock = clock;
     }
@@ -145,12 +148,14 @@ public class TableOrderService {
         items.insert(companyId, order.getId(), priced);
         bill.claim(actor);
         bill.changeSubtotal(orders.sumOfBill(bill.getId()));
+        discounts.refresh(companyId, bill, now, BillDiscounts.Cause.ROUND_ADDED);
         events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.ORDER_PLACED);
         log.info("Order {} placed with {} lines", order.getId(), priced.lines().size());
         return new Result(true, response(order, bill));
     }
 
-    // BR-TB5. Pressing again is fine: staff keep seeing how long the table has really waited.
+    // BR-TB5. Pressing again is fine: staff keep seeing how long the table has really waited. A bill whose total is
+    // 0 (points or discounts cover it) closes here with a payment NONE (design ITER6 §4.4).
     public BillView requestBill(long companyId, String qrToken, OrderActor actor, String paymentMethod) {
         requireFormat(qrToken);
         OrderingShop shop = shops.require(companyId, Capability.TABLE_ORDERING, false);
@@ -161,11 +166,13 @@ public class TableOrderService {
         DiningTable table = tables.lockLiveByQrToken(qrToken).orElseThrow(TableOrderService::tableNotFound);
         Bill bill =
                 bills.lockOpenOfTable(table.getId()).orElseThrow(() -> new BusinessException(ErrorCode.BILL_NOT_OPEN));
-        if (bill.getTotalSatang() == 0) {
+        if (bill.getSubtotalSatang() == 0) {
             throw new BusinessException(ErrorCode.NOTHING_TO_PAY);
         }
-        bill.requestBill(paymentMethod, now());
+        Instant now = now();
+        bill.requestBill(paymentMethod, now);
         events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.BILL_REQUESTED);
+        discounts.refresh(companyId, bill, now, BillDiscounts.Cause.BILL_REQUESTED);
         return billAccess.view(companyId, bill.getId(), actor);
     }
 

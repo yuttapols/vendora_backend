@@ -193,6 +193,12 @@ public class BillAccess {
                 bill.getDiscountSatang(),
                 bill.getPointsRedeemed(),
                 bill.getTotalSatang(),
+                bill.getPromoDiscountSatang(),
+                // Phase 2 (I6-D): the promotion names from bill.getPromoSnapshot().
+                null,
+                null,
+                bill.getManualDiscountSatang(),
+                bill.getPointsDiscountSatang(),
                 receiptLines,
                 withEmail == null ? null : withEmail.getGuestEmail(),
                 withEmail == null ? null : withEmail.getLocale());
@@ -223,9 +229,12 @@ public class BillAccess {
                 b.getId(),
                 b.isOpen(),
                 b.getPaymentStatus(),
+                b.getSubtotalSatang(),
                 b.getTotalSatang(),
                 b.getBillType().name(),
-                b.getTableId());
+                b.getTableId(),
+                b.getCustomerId(),
+                b.getPointsRedeemed());
     }
 
     private static BusinessException notFound() {

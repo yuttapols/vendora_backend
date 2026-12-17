@@ -14,6 +14,8 @@ import com.vendora.common.security.TokenHasher;
 import com.vendora.company.service.Capability;
 import com.vendora.company.service.OrderingShop;
 import com.vendora.company.service.ShopOrderingService;
+import com.vendora.loyalty.model.Member;
+import com.vendora.loyalty.service.MemberLookup;
 import com.vendora.ordering.OrderLimits;
 import com.vendora.ordering.dto.QueueOrderRequest;
 import com.vendora.ordering.dto.QueueOrderResponse;
@@ -23,7 +25,6 @@ import com.vendora.ordering.model.OrderActor;
 import com.vendora.ordering.model.PricedOrder;
 import com.vendora.ordering.repository.BillRepository;
 import com.vendora.ordering.repository.OrderItemRepository;
-import com.vendora.ordering.repository.OrderQueries;
 import com.vendora.ordering.repository.OrderRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -56,7 +57,8 @@ public class QueueOrderService {
     private final BillRepository bills;
     private final OrderRepository orders;
     private final OrderItemRepository items;
-    private final OrderQueries queries;
+    private final MemberLookup members;
+    private final BillDiscounts discounts;
     private final OrderEmail email;
     private final BillEvents events;
     private final Clock clock;
@@ -70,7 +72,8 @@ public class QueueOrderService {
             BillRepository bills,
             OrderRepository orders,
             OrderItemRepository items,
-            OrderQueries queries,
+            MemberLookup members,
+            BillDiscounts discounts,
             OrderEmail email,
             BillEvents events,
             Clock clock) {
@@ -82,7 +85,8 @@ public class QueueOrderService {
         this.bills = bills;
         this.orders = orders;
         this.items = items;
-        this.queries = queries;
+        this.members = members;
+        this.discounts = discounts;
         this.email = email;
         this.events = events;
         this.clock = clock;
@@ -129,6 +133,9 @@ public class QueueOrderService {
                 now,
                 request));
         items.insert(companyId, order.getId(), priced);
+        // The first discount of the bill, and a bill of 0 closes itself now that its order and items exist (design
+        // ITER6 §4.4).
+        discounts.refresh(companyId, bill, now, BillDiscounts.Cause.ROUND_ADDED);
         email.enqueue(shop, order, priced);
         events.publishAfterCommit(companyId, bill.getId(), BillEvent.Type.ORDER_PLACED);
         log.info("Order {} placed with {} lines", order.getId(), priced.lines().size());
@@ -148,7 +155,8 @@ public class QueueOrderService {
         if (req.guestName() != null) {
             return req.guestName();
         }
-        String name = queries.memberName(companyId, actor.customerId())
+        String name = members.member(companyId, actor.customerId())
+                .map(Member::displayName)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         // A member's name may be longer than the column.
         return name.codePointCount(0, name.length()) <= MAX_GUEST_NAME

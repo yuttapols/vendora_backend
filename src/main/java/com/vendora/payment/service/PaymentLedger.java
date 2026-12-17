@@ -7,6 +7,7 @@ import com.vendora.payment.model.PaymentStatus;
 import com.vendora.payment.repository.PaymentRepository;
 import java.time.Clock;
 import java.util.Optional;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,10 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 class PaymentLedger implements BillPayments {
 
     private final PaymentRepository payments;
+    // Looked up when used: PaymentConfirmation needs BillAccess, whose views need this class.
+    private final ObjectProvider<PaymentConfirmation> confirmation;
     private final Clock clock;
 
-    PaymentLedger(PaymentRepository payments, Clock clock) {
+    PaymentLedger(PaymentRepository payments, ObjectProvider<PaymentConfirmation> confirmation, Clock clock) {
         this.payments = payments;
+        this.confirmation = confirmation;
         this.clock = clock;
     }
 
@@ -35,6 +39,12 @@ class PaymentLedger implements BillPayments {
     public void rejectPending(long companyId, long billId, String reason, Long staffIdOrNull) {
         payments.findByBillIdAndStatus(billId, PaymentStatus.PENDING)
                 .ifPresent(p -> p.reject(reason, staffIdOrNull, clock.instant()));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void closeZero(long companyId, long billId, Long staffIdOrNull) {
+        confirmation.getObject().closeZero(companyId, billId, staffIdOrNull);
     }
 
     private static PaymentSummary toSummary(Payment p) {

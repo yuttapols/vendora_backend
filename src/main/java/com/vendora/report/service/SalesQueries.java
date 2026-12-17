@@ -32,9 +32,13 @@ public class SalesQueries {
             long transfer,
             long cashCount,
             long promptpayCount,
-            long transferCount) {
+            long transferCount,
+            long noneCount,
+            long promoDiscount,
+            long manualDiscount,
+            long pointsDiscount) {
 
-        static final Totals ZERO = new Totals(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        static final Totals ZERO = new Totals(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
         Totals plus(Totals o) {
             return new Totals(
@@ -49,7 +53,11 @@ public class SalesQueries {
                     transfer + o.transfer,
                     cashCount + o.cashCount,
                     promptpayCount + o.promptpayCount,
-                    transferCount + o.transferCount);
+                    transferCount + o.transferCount,
+                    noneCount + o.noneCount,
+                    promoDiscount + o.promoDiscount,
+                    manualDiscount + o.manualDiscount,
+                    pointsDiscount + o.pointsDiscount);
         }
 
         public long avgBill() {
@@ -60,7 +68,9 @@ public class SalesQueries {
             return List.of(
                     new MethodTotal("CASH", cash, cashCount),
                     new MethodTotal("PROMPTPAY", promptpay, promptpayCount),
-                    new MethodTotal("BANK_TRANSFER", transfer, transferCount));
+                    new MethodTotal("BANK_TRANSFER", transfer, transferCount),
+                    // Design ITER6 §4.4: bills closed with a total of 0.
+                    new MethodTotal("NONE", 0, noneCount));
         }
     }
 
@@ -75,7 +85,10 @@ public class SalesQueries {
             COALESCE(SUM(discount_satang), 0) AS discount, COALESCE(SUM(net_satang), 0) AS net,
             COALESCE(SUM(cash_satang), 0) AS cash, COALESCE(SUM(promptpay_satang), 0) AS promptpay,
             COALESCE(SUM(transfer_satang), 0) AS transfer, COALESCE(SUM(cash_count), 0) AS cash_count,
-            COALESCE(SUM(promptpay_count), 0) AS promptpay_count, COALESCE(SUM(transfer_count), 0) AS transfer_count
+            COALESCE(SUM(promptpay_count), 0) AS promptpay_count, COALESCE(SUM(transfer_count), 0) AS transfer_count,
+            COALESCE(SUM(none_count), 0) AS none_count, COALESCE(SUM(promo_discount_satang), 0) AS promo_discount,
+            COALESCE(SUM(manual_discount_satang), 0) AS manual_discount,
+            COALESCE(SUM(points_discount_satang), 0) AS points_discount
             """;
 
     private static final String BUCKETS =
@@ -207,6 +220,10 @@ public class SalesQueries {
                 rs.getLong("transfer"),
                 rs.getLong("cash_count"),
                 rs.getLong("promptpay_count"),
-                rs.getLong("transfer_count"));
+                rs.getLong("transfer_count"),
+                rs.getLong("none_count"),
+                rs.getLong("promo_discount"),
+                rs.getLong("manual_discount"),
+                rs.getLong("points_discount"));
     }
 }

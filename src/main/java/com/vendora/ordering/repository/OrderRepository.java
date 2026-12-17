@@ -43,6 +43,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o from ShopOrder o where o.billId = :billId order by o.id")
     List<Order> lockOfBill(Long billId);
 
+    // Type A: the queue number of the one order of the bill; null for a table bill.
+    @Query("select min(o.queueNo) from ShopOrder o where o.billId = :billId")
+    String queueNoOfBill(Long billId);
+
     @Query("select coalesce(max(o.roundNo), 0) from ShopOrder o where o.billId = :billId")
     int lastRound(Long billId);
 

@@ -14,14 +14,16 @@ import org.springframework.transaction.annotation.Transactional;
 // Recomputes daily_sales and daily_product_sales of one shop from its PAID payments (design ITER4 §5.3 R7, BR-RP6).
 // Takes the same advisory lock as SalesLedger, so a confirm or void of that shop waits until the rebuild commits.
 // The numbers follow SalesLedger exactly: orders that are not cancelled, gross/discount from the bill, net from
-// the payment, product lines before bill discounts.
+// the payment, product lines before bill discounts, the discount in its three parts and NONE in none_count (design
+// ITER6 §10.4).
 @Service
 public class DailySalesRebuild {
 
     private static final String SALES = """
             WITH pb AS (
                 SELECT p.business_date, p.method, p.amount_satang, b.subtotal_satang AS gross,
-                       b.discount_satang AS discount,
+                       b.discount_satang AS discount, b.promo_discount_satang AS promo,
+                       b.manual_discount_satang AS manual, b.points_discount_satang AS points,
                        (SELECT count(*) FROM orders o
                          WHERE o.company_id = p.company_id AND o.bill_id = p.bill_id AND o.status <> 'CANCELLED')
                            AS order_count,
@@ -34,17 +36,19 @@ public class DailySalesRebuild {
                  WHERE p.company_id = :cid AND p.status = 'PAID' AND p.business_date BETWEEN :from AND :to
             )
             INSERT INTO daily_sales (company_id, business_date, bill_count, order_count, items_sold,
-                                     gross_satang, discount_satang, net_satang,
+                                     gross_satang, discount_satang, promo_discount_satang, manual_discount_satang,
+                                     points_discount_satang, net_satang,
                                      cash_satang, promptpay_satang, transfer_satang,
-                                     cash_count, promptpay_count, transfer_count, updated_at)
+                                     cash_count, promptpay_count, transfer_count, none_count, updated_at)
             SELECT :cid, business_date, count(*), SUM(order_count), SUM(items_sold),
-                   SUM(gross), SUM(discount), SUM(amount_satang),
+                   SUM(gross), SUM(discount), SUM(promo), SUM(manual), SUM(points), SUM(amount_satang),
                    COALESCE(SUM(amount_satang) FILTER (WHERE method = 'CASH'), 0),
                    COALESCE(SUM(amount_satang) FILTER (WHERE method = 'PROMPTPAY'), 0),
                    COALESCE(SUM(amount_satang) FILTER (WHERE method = 'BANK_TRANSFER'), 0),
                    count(*) FILTER (WHERE method = 'CASH'),
                    count(*) FILTER (WHERE method = 'PROMPTPAY'),
                    count(*) FILTER (WHERE method = 'BANK_TRANSFER'),
+                   count(*) FILTER (WHERE method = 'NONE'),
                    now()
               FROM pb
              GROUP BY business_date

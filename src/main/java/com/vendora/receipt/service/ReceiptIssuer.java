@@ -84,7 +84,9 @@ public class ReceiptIssuer {
         }
         ReceiptSource bill = draft.bill();
         ReceiptShop shop = settings.receiptShop(companyId);
-        String receivedBy = users.fullName(companyId, paid.confirmedByUserId()).orElse(null);
+        String receivedBy = paid.confirmedByUserId() == null
+                ? null
+                : users.fullName(companyId, paid.confirmedByUserId()).orElse(null);
         ZoneId zone = shops.timezone(companyId);
         boolean mail = draft.mail();
 
@@ -151,6 +153,11 @@ public class ReceiptIssuer {
                         paid.changeSatang(),
                         paid.paidAt(),
                         receivedBy),
-                shop.footer());
+                shop.footer(),
+                bill.discounts().stream()
+                        .map(d -> new ReceiptSnapshot.Discount(
+                                d.kind(), d.label(), d.labelEn(), d.points(), d.amountSatang()))
+                        .toList(),
+                paid.pointsEarned());
     }
 }

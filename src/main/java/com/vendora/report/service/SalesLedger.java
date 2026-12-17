@@ -12,7 +12,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 // Writes daily_sales and daily_product_sales in the transaction that confirms or voids a payment (design ITER4
 // §3.5, BR-RP1-2). The caller holds the lock on the bill; the advisory lock of the shop comes after it, then the
-// daily rows. A paid bill cannot change its orders, so a void computes exactly what the confirm added.
+// daily rows. A paid bill cannot change its orders or its discounts (a void does not touch them, design ITER6 §4.2),
+// so a void computes exactly what the confirm added. The discount is booked in its three parts (design ITER6
+// §10.4); a payment NONE counts the bill in none_count with no money (§4.4).
 @Service
 public class SalesLedger {
 
@@ -21,6 +23,8 @@ public class SalesLedger {
     // Totals of one bill: orders that are not cancelled, money from the bill row.
     private static final String BILL_TOTALS = """
             SELECT b.subtotal_satang AS gross, b.discount_satang AS discount,
+                   b.promo_discount_satang AS promo, b.manual_discount_satang AS manual,
+                   b.points_discount_satang AS points,
                    (SELECT count(*) FROM orders o
                      WHERE o.company_id = b.company_id AND o.bill_id = b.id AND o.status <> 'CANCELLED') AS order_count,
                    (SELECT COALESCE(SUM(i.quantity), 0) FROM order_items i
@@ -50,13 +54,16 @@ public class SalesLedger {
     }
 
     // sign = +1 when a payment becomes PAID, -1 when it is voided. businessDate is payments.business_date, so a
-    // void takes the sale back from the day it was confirmed. method: CASH, PROMPTPAY or BANK_TRANSFER.
+    // void takes the sale back from the day it was confirmed. method: CASH, PROMPTPAY, BANK_TRANSFER or NONE.
     @Transactional(propagation = Propagation.MANDATORY)
     public void apply(long companyId, long billId, LocalDate businessDate, String method, long amountSatang, int sign) {
         if (sign != 1 && sign != -1) {
             throw new IllegalArgumentException("sign must be +1 or -1");
         }
         String column = methodColumn(method);
+        if (column.equals("none") && amountSatang != 0) {
+            throw new IllegalArgumentException("A payment NONE has no amount");
+        }
         lockShop(companyId);
         if (sign > 0) {
             add(companyId, billId, businessDate, column, amountSatang);
@@ -78,11 +85,13 @@ public class SalesLedger {
         // Every value inserted is >= 0: the CHECK of V16 applies to the proposed row before ON CONFLICT.
         int rows = jdbc.sql("WITH s AS (" + BILL_TOTALS + ")\n" + """
                         INSERT INTO daily_sales (company_id, business_date, bill_count, order_count, items_sold,
-                                                 gross_satang, discount_satang, net_satang,
+                                                 gross_satang, discount_satang, promo_discount_satang,
+                                                 manual_discount_satang, points_discount_satang, net_satang,
                                                  cash_satang, promptpay_satang, transfer_satang,
-                                                 cash_count, promptpay_count, transfer_count, updated_at)
-                        SELECT :cid, :day, 1, s.order_count, s.items_sold, s.gross, s.discount, :net,
-                               :cash, :promptpay, :transfer, :cashCount, :promptpayCount, :transferCount, now()
+                                                 cash_count, promptpay_count, transfer_count, none_count, updated_at)
+                        SELECT :cid, :day, 1, s.order_count, s.items_sold, s.gross, s.discount, s.promo, s.manual,
+                               s.points, :net, :cash, :promptpay, :transfer, :cashCount, :promptpayCount,
+                               :transferCount, :noneCount, now()
                           FROM s
                         ON CONFLICT (company_id, business_date) DO UPDATE SET
                             bill_count = daily_sales.bill_count + EXCLUDED.bill_count,
@@ -90,6 +99,11 @@ public class SalesLedger {
                             items_sold = daily_sales.items_sold + EXCLUDED.items_sold,
                             gross_satang = daily_sales.gross_satang + EXCLUDED.gross_satang,
                             discount_satang = daily_sales.discount_satang + EXCLUDED.discount_satang,
+                            promo_discount_satang = daily_sales.promo_discount_satang + EXCLUDED.promo_discount_satang,
+                            manual_discount_satang =
+                                daily_sales.manual_discount_satang + EXCLUDED.manual_discount_satang,
+                            points_discount_satang =
+                                daily_sales.points_discount_satang + EXCLUDED.points_discount_satang,
                             net_satang = daily_sales.net_satang + EXCLUDED.net_satang,
                             cash_satang = daily_sales.cash_satang + EXCLUDED.cash_satang,
                             promptpay_satang = daily_sales.promptpay_satang + EXCLUDED.promptpay_satang,
@@ -97,6 +111,7 @@ public class SalesLedger {
                             cash_count = daily_sales.cash_count + EXCLUDED.cash_count,
                             promptpay_count = daily_sales.promptpay_count + EXCLUDED.promptpay_count,
                             transfer_count = daily_sales.transfer_count + EXCLUDED.transfer_count,
+                            none_count = daily_sales.none_count + EXCLUDED.none_count,
                             updated_at = now()
                         """)
                 .param("cid", cid)
@@ -109,6 +124,7 @@ public class SalesLedger {
                 .param("cashCount", column.equals("cash") ? 1 : 0)
                 .param("promptpayCount", column.equals("promptpay") ? 1 : 0)
                 .param("transferCount", column.equals("transfer") ? 1 : 0)
+                .param("noneCount", column.equals("none") ? 1 : 0)
                 .update();
         if (rows != 1) {
             throw broken(cid, billId, day, "bill not found");
@@ -140,6 +156,9 @@ public class SalesLedger {
                             items_sold = d.items_sold - s.items_sold,
                             gross_satang = d.gross_satang - s.gross,
                             discount_satang = d.discount_satang - s.discount,
+                            promo_discount_satang = d.promo_discount_satang - s.promo,
+                            manual_discount_satang = d.manual_discount_satang - s.manual,
+                            points_discount_satang = d.points_discount_satang - s.points,
                             net_satang = d.net_satang - :net,
                             cash_satang = d.cash_satang - :cash,
                             promptpay_satang = d.promptpay_satang - :promptpay,
@@ -147,6 +166,7 @@ public class SalesLedger {
                             cash_count = d.cash_count - :cashCount,
                             promptpay_count = d.promptpay_count - :promptpayCount,
                             transfer_count = d.transfer_count - :transferCount,
+                            none_count = d.none_count - :noneCount,
                             updated_at = now()
                           FROM s
                          WHERE d.company_id = :cid AND d.business_date = :day
@@ -161,6 +181,7 @@ public class SalesLedger {
                 .param("cashCount", column.equals("cash") ? 1 : 0)
                 .param("promptpayCount", column.equals("promptpay") ? 1 : 0)
                 .param("transferCount", column.equals("transfer") ? 1 : 0)
+                .param("noneCount", column.equals("none") ? 1 : 0)
                 .update();
         if (rows != 1) {
             throw broken(cid, billId, day, "no daily_sales row");
@@ -191,6 +212,7 @@ public class SalesLedger {
             case "CASH" -> "cash";
             case "PROMPTPAY" -> "promptpay";
             case "BANK_TRANSFER" -> "transfer";
+            case "NONE" -> "none";
             default -> throw new IllegalArgumentException("Unknown payment method " + method);
         };
     }

@@ -11,7 +11,9 @@ public record BillEvent(long companyId, long billId, Type type) {
         PAYMENT_SUBMITTED("payment.submitted"),
         PAYMENT_REJECTED("payment.rejected"),
         PAYMENT_CONFIRMED("payment.confirmed"),
-        PAYMENT_VOIDED("payment.voided");
+        PAYMENT_VOIDED("payment.voided"),
+        // Design ITER6 §11: the discount, the points or the member of the bill changed.
+        BILL_UPDATED("bill.updated");
 
         private final String wireName;
 

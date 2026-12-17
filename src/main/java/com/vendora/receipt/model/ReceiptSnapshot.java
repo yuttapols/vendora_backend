@@ -15,6 +15,9 @@ import java.util.List;
 // Versions: an optional field may be added without raising v, and readers ignore fields they do not know. Changing
 // the meaning or type of a field, or removing one, raises v, and readers must still read every v ever issued.
 // Nulls are written so every version 1 snapshot has the same keys.
+//
+// Added in Iteration 6 without raising v (design ITER6 §10.2): discounts and pointsEarned. A receipt issued before
+// has neither (read as null): no discount lines, and one line "discount" when discountSatang > 0.
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record ReceiptSnapshot(
@@ -31,7 +34,9 @@ public record ReceiptSnapshot(
         int pointsRedeemed,
         long totalSatang,
         Payment payment,
-        String footer) {
+        String footer,
+        List<Discount> discounts,
+        Integer pointsEarned) {
 
     public static final int VERSION = 1;
 
@@ -61,7 +66,14 @@ public record ReceiptSnapshot(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Option(String group, String name, String nameEn, long priceDeltaSatang) {}
 
-    // receivedBy: users.full_name of the staff who confirmed or took the payment, at issue time.
+    // Design ITER6 §10.1. kind: PROMOTION, MANUAL or POINTS; label/labelEn: the promotion name only; points: POINTS
+    // only. No reason of a special discount and no promotion code.
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Discount(String kind, String label, String labelEn, Integer points, long amountSatang) {}
+
+    // receivedBy: users.full_name of the staff who confirmed or took the payment, at issue time. null for a payment
+    // NONE the system closed (the print page writes "system"). method NONE: a bill of 0 (design ITER6 §4.4).
     @JsonInclude(JsonInclude.Include.ALWAYS)
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Payment(

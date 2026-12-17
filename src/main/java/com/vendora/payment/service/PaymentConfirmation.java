@@ -11,8 +11,10 @@ import com.vendora.common.realtime.BillEvents;
 import com.vendora.common.security.CurrentPrincipal;
 import com.vendora.common.tenant.ShopDirectory;
 import com.vendora.company.service.CompanySettingsService;
+import com.vendora.loyalty.service.PointsLedger;
 import com.vendora.ordering.model.BillPaymentStatus;
 import com.vendora.ordering.model.PayableBill;
+import com.vendora.ordering.model.ReceiptSource;
 import com.vendora.ordering.service.BillAccess;
 import com.vendora.payment.dto.AdminBill;
 import com.vendora.payment.dto.AdminPaymentRow;
@@ -36,13 +38,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // Every change of a payment by the staff (design ITER4 §3.1-3.2, BR-PM1-8). Lock order of the system:
-// idempotency key, bill, payment, then the sales ledger (advisory lock of the shop, daily rows), then the receipt
-// counter row and the receipt (design ITER5 §3.2). The bill is locked before the payment is loaded, so two staff
-// pressing at the same time take turns and the second one sees the new version (ER-000-005) or the new status
-// (ER-005-001), never a 500.
+// idempotency key, bill, payment, the customer row (points, design ITER6 §4.3), then the sales ledger (advisory lock
+// of the shop, daily rows), then the receipt counter row and the receipt (design ITER5 §3.2). The bill is locked
+// before the payment is loaded, so two staff pressing at the same time take turns and the second one sees the new
+// version (ER-000-005) or the new status (ER-005-001), never a 500.
 @Service
 @Transactional
 public class PaymentConfirmation {
@@ -55,6 +58,8 @@ public class PaymentConfirmation {
 
     private record Locked(PayableBill bill, Payment payment) {}
 
+    private record Settled(String receiptNo, int pointsEarned) {}
+
     private final BillAccess bills;
     private final PaymentRepository payments;
     private final PaymentQueries queries;
@@ -63,6 +68,7 @@ public class PaymentConfirmation {
     private final ShopDirectory shops;
     private final SalesLedger ledger;
     private final ReceiptIssuer receipts;
+    private final PointsLedger points;
     private final AuditLogService audit;
     private final BillEvents events;
     private final Clock clock;
@@ -76,6 +82,7 @@ public class PaymentConfirmation {
             ShopDirectory shops,
             SalesLedger ledger,
             ReceiptIssuer receipts,
+            PointsLedger points,
             AuditLogService audit,
             BillEvents events,
             Clock clock) {
@@ -87,6 +94,7 @@ public class PaymentConfirmation {
         this.shops = shops;
         this.ledger = ledger;
         this.receipts = receipts;
+        this.points = points;
         this.audit = audit;
         this.events = events;
         this.clock = clock;
@@ -110,7 +118,7 @@ public class PaymentConfirmation {
         Instant now = clock.instant();
         LocalDate day = LocalDate.ofInstant(now, shops.timezone(companyId));
         payment.confirm(staff.id(), now, day);
-        String receiptNo = settle(companyId, staff.id(), bill.id(), payment, now);
+        Settled settled = settle(companyId, staff.id(), bill, payment, now);
         audit.record(
                 AuditAction.PAYMENT_CONFIRMED,
                 companyId,
@@ -122,7 +130,9 @@ public class PaymentConfirmation {
                         "amountSatang",
                         payment.getAmountSatang(),
                         "receiptNo",
-                        receiptNo));
+                        settled.receiptNo(),
+                        "pointsEarned",
+                        settled.pointsEarned()));
         events.publishAfterCommit(companyId, bill.id(), BillEvent.Type.PAYMENT_CONFIRMED);
         log.info("Payment {} confirmed for bill {}", payment.getId(), bill.id());
         return row(companyId, staff, paymentId);
@@ -149,7 +159,9 @@ public class PaymentConfirmation {
     }
 
     // PAID -> VOIDED, owner only (BR-PM7). The bill opens again and the sale is taken back from the day it was
-    // confirmed, not today (design ITER4 Q1).
+    // confirmed, not today (design ITER4 Q1). The points the payment earned are taken back; points redeemed on the
+    // bill stay with the reopened bill, so it costs the same again (design ITER6 §4.2, G1). The reopened bill is not
+    // refreshed: a bill of 0 waits for the next action to close it (§4.4).
     public AdminPaymentRow voidPaid(
             long companyId, CurrentPrincipal staff, long paymentId, int version, String reason) {
         // Also on the controller; repeated here because money goes back.
@@ -167,6 +179,8 @@ public class PaymentConfirmation {
         Instant now = clock.instant();
         payment.voidPaid(why, staff.id(), now);
         bills.reopen(bill.id());
+        // Before the sales ledger: no path holds the shop's advisory lock and then asks for a customer row.
+        PointsLedger.TakeBack takeBack = points.takeBackEarned(companyId, payment.getId());
         ledger.apply(
                 companyId,
                 bill.id(),
@@ -176,12 +190,14 @@ public class PaymentConfirmation {
                 -1);
         // The receipt keeps its number and gets the same voided_at as the payment (BR-PM7, design ITER5 §3.1).
         Optional<String> receiptNo = receipts.voidFor(companyId, payment.getId(), now);
-        // Iteration 6: take back the points earned. Same transaction (BR-PM7).
         Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("method", payment.getMethod().name());
         detail.put("amountSatang", payment.getAmountSatang());
         detail.put("businessDate", payment.getBusinessDate().toString());
         detail.put("reason", why);
         receiptNo.ifPresent(no -> detail.put("receiptNo", no));
+        detail.put("pointsTakenBack", takeBack.takenBack());
+        detail.put("pointsShortBy", takeBack.shortBy());
         audit.record(AuditAction.PAYMENT_VOIDED, companyId, "PAYMENT", payment.getId(), detail);
         events.publishAfterCommit(companyId, bill.id(), BillEvent.Type.PAYMENT_VOIDED);
         log.info("Payment {} voided for bill {}", payment.getId(), bill.id());
@@ -189,7 +205,9 @@ public class PaymentConfirmation {
     }
 
     // BR-PM3: cash is PAID at once. A PENDING transfer is never rejected for the staff: the customer may really
-    // have paid it (design ITER4 Q4).
+    // have paid it (design ITER4 Q4). A bill whose total is 0 is closed with a payment NONE instead and
+    // cashReceived is ignored (design ITER6 §4.4, the "close bill (0)" button). That payment has no idempotency key
+    // (ck_payments_none); a repeat finds the bill closed (ER-004-004).
     public Result cash(long companyId, CurrentPrincipal staff, long billId, UUID idempotencyKey, long cashReceived) {
         queries.lockIdempotencyKey(companyId, idempotencyKey);
         Payment earlier = payments.findByIdempotencyKey(idempotencyKey).orElse(null);
@@ -202,6 +220,11 @@ public class PaymentConfirmation {
             return new Result(false, views.bill(companyId, staff, billId));
         }
         PayableBill bill = lockPayable(billId, PaymentMethod.CASH, companyId);
+        if (bill.totalSatang() == 0) {
+            closeNone(companyId, bill, "STAFF", staff.id(), staff.id(), false);
+            payments.flush();
+            return new Result(true, views.bill(companyId, staff, billId));
+        }
         if (cashReceived < bill.totalSatang()) {
             throw new BusinessException(ErrorCode.CASH_INSUFFICIENT);
         }
@@ -209,7 +232,7 @@ public class PaymentConfirmation {
         LocalDate day = LocalDate.ofInstant(now, shops.timezone(companyId));
         Payment payment = payments.saveAndFlush(
                 Payment.cash(billId, bill.totalSatang(), cashReceived, staff.id(), now, day, idempotencyKey));
-        String receiptNo = settle(companyId, staff.id(), billId, payment, now);
+        Settled settled = settle(companyId, staff.id(), bill, payment, now);
         audit.record(
                 AuditAction.CASH_RECEIVED,
                 companyId,
@@ -221,7 +244,9 @@ public class PaymentConfirmation {
                         "cashReceivedSatang",
                         cashReceived,
                         "receiptNo",
-                        receiptNo));
+                        settled.receiptNo(),
+                        "pointsEarned",
+                        settled.pointsEarned()));
         events.publishAfterCommit(companyId, billId, BillEvent.Type.PAYMENT_CONFIRMED);
         log.info("Cash payment {} taken for bill {}", payment.getId(), billId);
         payments.flush();
@@ -252,7 +277,40 @@ public class PaymentConfirmation {
         return new Result(true, views.bill(companyId, staff, billId));
     }
 
-    // Checks of design ITER4 §3.2 step 2, in that order, under the lock of the bill.
+    // Design ITER6 §4.4 through BillPayments.closeZero: an action under the lock of the bill brought its total to 0.
+    // The bill is locked already; locking it again returns the same managed row.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void closeZero(long companyId, long billId, Long staffIdOrNull) {
+        closeNone(companyId, bills.lock(billId), "SYSTEM", null, staffIdOrNull, true);
+    }
+
+    // A payment NONE closes the bill like any PAID payment: receipt, sale (none_count) and 0 points, in this
+    // transaction. Only a bill that has something on it and a total of exactly 0, checked again here.
+    private void closeNone(
+            long companyId, PayableBill bill, String createdByType, Long createdBy, Long confirmedBy, boolean auto) {
+        if (!bill.open()
+                || bill.paymentStatus() != BillPaymentStatus.UNPAID
+                || bill.subtotalSatang() <= 0
+                || bill.totalSatang() != 0) {
+            log.error("Bill {} cannot be closed with a total of 0 (open={})", bill.id(), bill.open());
+            throw new BusinessException(ErrorCode.DATA_CONFLICT);
+        }
+        Instant now = clock.instant();
+        LocalDate day = LocalDate.ofInstant(now, shops.timezone(companyId));
+        Payment payment =
+                payments.saveAndFlush(Payment.none(bill.id(), createdByType, createdBy, confirmedBy, now, day));
+        Settled settled = settle(companyId, confirmedBy, bill, payment, now);
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("method", PaymentMethod.NONE.name());
+        detail.put("auto", auto);
+        detail.put("receiptNo", settled.receiptNo());
+        audit.record(AuditAction.PAYMENT_CONFIRMED, companyId, "PAYMENT", payment.getId(), detail);
+        events.publishAfterCommit(companyId, bill.id(), BillEvent.Type.PAYMENT_CONFIRMED);
+        log.info("Bill {} closed with payment NONE {}", bill.id(), payment.getId());
+    }
+
+    // Checks of design ITER4 §3.2 step 2, in that order, under the lock of the bill. Cash takes a bill whose total
+    // is 0 (closed with NONE) but not an empty one; a transfer of 0 is refused (design ITER6 §4.4).
     private PayableBill lockPayable(long billId, PaymentMethod method, long companyId) {
         PayableBill bill = bills.lock(billId);
         if (!bill.open()) {
@@ -261,22 +319,36 @@ public class PaymentConfirmation {
         if (bill.paymentStatus() != BillPaymentStatus.UNPAID) {
             throw new BusinessException(ErrorCode.PAYMENT_ALREADY_ACTIVE);
         }
-        if (bill.totalSatang() <= 0) {
+        long due = method == PaymentMethod.CASH ? bill.subtotalSatang() : bill.totalSatang();
+        if (due <= 0) {
             throw new BusinessException(ErrorCode.NOTHING_TO_PAY);
         }
-        if (!settings.payment(companyId).enabledMethods().contains(method.name())) {
+        if (bill.totalSatang() > 0
+                && !settings.payment(companyId).enabledMethods().contains(method.name())) {
             throw new BusinessException(ErrorCode.PAYMENT_METHOD_DISABLED);
         }
         return bill;
     }
 
-    // A payment that becomes PAID: close the bill, book the sale and issue the receipt in this transaction (BR-PM5).
-    // The receipt comes last: its counter row is the last lock taken (design ITER5 §3.2). The receipt is prepared
-    // before the ledger, so the mail limiter is not asked under the shop's advisory lock (review I5-S L4). Returns
-    // the receipt number.
-    private String settle(long companyId, long staffId, long billId, Payment payment, Instant now) {
+    // A payment that becomes PAID: close the bill, earn the points, book the sale and issue the receipt in this
+    // transaction (BR-PM5, design ITER6 §4.1). The receipt comes last: its counter row is the last lock taken (design
+    // ITER5 §3.2). The receipt is prepared before the customer row and the ledger, so the mail limiter is not asked
+    // under a lock of the shop (review I5-S L4). staffId: who confirmed it, null for a payment NONE closed by itself.
+    private Settled settle(long companyId, Long staffId, PayableBill bill, Payment payment, Instant now) {
+        long billId = bill.id();
         bills.paid(billId, now);
         ReceiptIssuer.Draft draft = receipts.prepare(companyId, billId, payment.getId());
+        ReceiptSource source = draft.bill();
+        int earned = points.earn(
+                companyId,
+                bill.customerId(),
+                billId,
+                payment.getId(),
+                source.queueNo() != null ? source.queueNo() : source.tableName(),
+                payment.getAmountSatang());
+        // SalesLedger reads the bill, its orders and items with SQL: whatever this transaction changed through JPA
+        // (discounts, a new order) must be in the database first (design ITER6 §4.4).
+        payments.flush();
         ledger.apply(
                 companyId,
                 billId,
@@ -295,10 +367,10 @@ public class PaymentConfirmation {
                         payment.getChangeSatang(),
                         now,
                         payment.getBusinessDate(),
-                        staffId),
+                        staffId,
+                        earned),
                 draft);
-        // Iteration 6: earn points here. Same transaction (BR-PM5).
-        return receiptNo;
+        return new Settled(receiptNo, earned);
     }
 
     // The bill id without loading the payment, then the bill lock, then the payment under lock (design §3.1).

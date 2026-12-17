@@ -16,6 +16,14 @@
             </td>
             <td style="padding:8px 0;border-top:1px solid #e7e5e4;text-align:right;vertical-align:top;white-space:nowrap" th:text="${line.total}"></td>
         </tr>
+        <tr th:each="d : ${discounts}" th:if="${discounts != null}">
+            <td style="padding:8px 0;border-top:1px solid #e7e5e4" th:switch="${d.kind}">
+                <span th:case="'PROMOTION'" th:text="${d.label}"></span>
+                <span th:case="'MANUAL'">ส่วนลดพิเศษ</span>
+                <span th:case="'POINTS'">แลก <span th:text="${d.points}"></span> แต้ม</span>
+            </td>
+            <td style="padding:8px 0;border-top:1px solid #e7e5e4;text-align:right;white-space:nowrap">-<span th:text="${d.amount}"></span> บาท</td>
+        </tr>
         <tr th:if="${discount != null}">
             <td style="padding:8px 0;border-top:1px solid #e7e5e4">ส่วนลด</td>
             <td style="padding:8px 0;border-top:1px solid #e7e5e4;text-align:right;white-space:nowrap">-<span th:text="${discount}"></span> บาท</td>
@@ -29,7 +37,9 @@
         <span th:case="'CASH'">เงินสด</span>
         <span th:case="'PROMPTPAY'">พร้อมเพย์</span>
         <span th:case="'BANK_TRANSFER'">โอนเงิน</span>
+        <span th:case="'NONE'">ไม่มียอดชำระ</span>
     </p>
+    <p th:if="${pointsEarned != null}" style="font-size:13px;color:#57534e">ได้รับ <strong th:text="${pointsEarned}"></strong> แต้ม</p>
     <p style="margin:24px 0">
         <a th:href="${link}" style="display:inline-block;padding:12px 24px;background:#1c1917;color:#ffffff;text-decoration:none;border-radius:8px">ดูใบเสร็จ</a>
     </p>

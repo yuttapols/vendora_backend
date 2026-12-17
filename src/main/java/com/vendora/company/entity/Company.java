@@ -113,6 +113,14 @@ public class Company extends BaseEntity {
     @Column(name = "points_redeem_satang_per_point", nullable = false)
     private int pointsRedeemSatangPerPoint = 100;
 
+    // Design ITER6 §7: the most an EMPLOYEE may take off one bill. 0 = that cap is not used; 0 for both = no
+    // special discount by an EMPLOYEE at all. Changed by DS2 (I6-C).
+    @Column(name = "employee_discount_max_satang", nullable = false)
+    private long employeeDiscountMaxSatang;
+
+    @Column(name = "employee_discount_max_percent", nullable = false)
+    private short employeeDiscountMaxPercent;
+
     protected Company() {}
 
     // BR-C10: the theme follows the shop type.
@@ -320,5 +328,13 @@ public class Company extends BaseEntity {
 
     public int getPointsRedeemSatangPerPoint() {
         return pointsRedeemSatangPerPoint;
+    }
+
+    public long getEmployeeDiscountMaxSatang() {
+        return employeeDiscountMaxSatang;
+    }
+
+    public short getEmployeeDiscountMaxPercent() {
+        return employeeDiscountMaxPercent;
     }
 }
