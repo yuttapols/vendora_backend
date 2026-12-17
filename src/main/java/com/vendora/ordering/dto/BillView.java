@@ -1,5 +1,6 @@
 package com.vendora.ordering.dto;
 
+import com.vendora.ordering.model.DiscountLine;
 import com.vendora.ordering.model.PaymentSummary;
 import java.time.Instant;
 import java.util.List;
@@ -22,4 +23,9 @@ public record BillView(
         List<String> paymentMethods,
         boolean slipUploadEnabled,
         PaymentSummary payment,
-        List<OrderView> orders) {}
+        List<OrderView> orders,
+        // Design ITER6 §10.3: the discount lines (no member, no reason), the points the paid bill earned (null until
+        // PAID), and whether something was ordered but the discounts took the whole total.
+        List<DiscountLine> discounts,
+        Integer pointsEarned,
+        boolean totalIsZero) {}

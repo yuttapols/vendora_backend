@@ -16,6 +16,7 @@ import com.vendora.company.service.OrderingShop;
 import com.vendora.company.service.ShopOrderingService;
 import com.vendora.loyalty.model.Member;
 import com.vendora.loyalty.service.MemberLookup;
+import com.vendora.loyalty.service.PointsLedger;
 import com.vendora.ordering.OrderLimits;
 import com.vendora.ordering.dto.QueueOrderRequest;
 import com.vendora.ordering.dto.QueueOrderResponse;
@@ -38,8 +39,10 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-// Type A: one order, one bill, one queue number, in one transaction. The steps follow design ITER3 §4.1; their
-// order is the lock order of the whole system, so do not move them.
+// Type A: one order, one bill, one queue number, in one transaction. The steps follow design ITER3 §4.1 and ITER6
+// §4.3: price, insert the bill, redeem points (the member's row), the queue counter, insert the order. Their order is
+// the lock order of the whole system, so do not move them: the shop's queue counter row is never held while waiting
+// for a member's row.
 @Service
 public class QueueOrderService {
 
@@ -59,6 +62,7 @@ public class QueueOrderService {
     private final OrderItemRepository items;
     private final MemberLookup members;
     private final BillDiscounts discounts;
+    private final BillPoints points;
     private final OrderEmail email;
     private final BillEvents events;
     private final Clock clock;
@@ -74,6 +78,7 @@ public class QueueOrderService {
             OrderItemRepository items,
             MemberLookup members,
             BillDiscounts discounts,
+            BillPoints points,
             OrderEmail email,
             BillEvents events,
             Clock clock) {
@@ -87,6 +92,7 @@ public class QueueOrderService {
         this.items = items;
         this.members = members;
         this.discounts = discounts;
+        this.points = points;
         this.email = email;
         this.events = events;
         this.clock = clock;
@@ -94,6 +100,11 @@ public class QueueOrderService {
 
     @Transactional
     public Result place(long companyId, OrderActor actor, UUID idempotencyKey, QueueOrderRequest req) {
+        int pointsToRedeem = req.pointsToRedeem();
+        // Design ITER6 §5.2, G0 rule 3: only a member who is signed in redeems.
+        if (pointsToRedeem > 0 && !actor.isCustomer()) {
+            throw new BusinessException(ErrorCode.MEMBER_LOGIN_REQUIRED);
+        }
         if (!actor.isCustomer() && req.guestName() == null) {
             throw new InvalidFieldsException(List.of(InvalidField.required("guestName")));
         }
@@ -105,6 +116,9 @@ public class QueueOrderService {
         }
         rateLimits.consume(RateLimitRule.ORDER_ACTOR_MINUTE, actor.rateLimitKey(companyId));
         rateLimits.consume(RateLimitRule.ORDER_ACTOR_HOUR, actor.rateLimitKey(companyId));
+        if (pointsToRedeem > 0) {
+            rateLimits.consume(RateLimitRule.POINTS_REDEEM, companyId + ":" + actor.customerId());
+        }
 
         OrderingShop shop = shops.require(companyId, Capability.QUEUE_ORDERING, true);
         if (!shop.enabledMethods().contains(req.paymentMethod())) {
@@ -117,9 +131,12 @@ public class QueueOrderService {
         // Postgres keeps microseconds. The day of the queue number comes from the same instant as placed_at.
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
         LocalDate day = now.atZone(shop.zone()).toLocalDate();
-        int number = counters.next(companyId, CounterService.Scope.QUEUE, day.toString());
         Bill bill = bills.save(
                 Bill.forQueue(TokenHasher.newPublicToken(), actor, req.paymentMethod(), priced.subtotalSatang(), now));
+        // Design ITER6 §5.2: fails the whole order (rolled back, no bill left) when the points cannot be redeemed.
+        PointsLedger.Taken taken =
+                pointsToRedeem > 0 ? points.takeAtCheckout(companyId, bill, actor.customerId(), pointsToRedeem) : null;
+        int number = counters.next(companyId, CounterService.Scope.QUEUE, day.toString());
         Order order = orders.save(Order.forQueue(
                 bill.getId(),
                 TokenHasher.newPublicToken(),
@@ -133,6 +150,9 @@ public class QueueOrderService {
                 now,
                 request));
         items.insert(companyId, order.getId(), priced);
+        if (taken != null) {
+            points.recordAtCheckout(taken, bill, order.getQueueNo());
+        }
         // The first discount of the bill, and a bill of 0 closes itself now that its order and items exist (design
         // ITER6 §4.4).
         discounts.refresh(companyId, bill, now, BillDiscounts.Cause.ROUND_ADDED);

@@ -133,6 +133,15 @@ public class AdminPaymentQueries {
                 .list();
     }
 
+    // The name of a staff of this shop, for who gave the special discount of a bill (design ITER6 §10.3).
+    public Optional<String> staffName(long cid, long userId) {
+        return jdbc.sql("SELECT full_name FROM users WHERE company_id = :cid AND id = :id")
+                .param("cid", cid)
+                .param("id", userId)
+                .query(String.class)
+                .optional();
+    }
+
     // Outside a transaction on purpose: the download that follows must not hold a connection. Empty when the
     // payment is not of this shop or has no slip. The id never leaves the server.
     public Optional<Long> slipImageId(long cid, long paymentId) {

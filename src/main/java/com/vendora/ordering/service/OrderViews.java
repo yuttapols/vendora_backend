@@ -2,14 +2,17 @@ package com.vendora.ordering.service;
 
 import com.vendora.common.i18n.LocalText;
 import com.vendora.company.service.OrderingShop;
+import com.vendora.loyalty.service.MemberLookup;
 import com.vendora.ordering.dto.BillView;
 import com.vendora.ordering.dto.OrderItemDto;
 import com.vendora.ordering.dto.OrderView;
 import com.vendora.ordering.entity.Bill;
 import com.vendora.ordering.entity.Order;
 import com.vendora.ordering.model.BillPaymentStatus;
+import com.vendora.ordering.model.DiscountLine;
 import com.vendora.ordering.model.OrderActor;
 import com.vendora.ordering.model.OrderStatus;
+import com.vendora.ordering.model.PaymentSummary;
 import com.vendora.ordering.repository.DiningTableRepository;
 import com.vendora.ordering.repository.OrderItemRepository;
 import com.vendora.ordering.repository.OrderItemRepository.StoredItem;
@@ -24,11 +27,13 @@ class OrderViews {
     private final OrderItemRepository items;
     private final DiningTableRepository tables;
     private final BillPayments payments;
+    private final MemberLookup members;
 
-    OrderViews(OrderItemRepository items, DiningTableRepository tables, BillPayments payments) {
+    OrderViews(OrderItemRepository items, DiningTableRepository tables, BillPayments payments, MemberLookup members) {
         this.items = items;
         this.tables = tables;
         this.payments = payments;
+        this.members = members;
     }
 
     // Orders of one bill, in the given order.
@@ -59,6 +64,11 @@ class OrderViews {
 
     // orders: null leaves them out of the response.
     BillView bill(OrderingShop shop, Bill bill, List<OrderView> orders) {
+        PaymentSummary latest = payments.latest(shop.companyId(), bill.getId()).orElse(null);
+        Integer pointsEarned =
+                bill.getPaymentStatus() == BillPaymentStatus.PAID && latest != null && "PAID".equals(latest.status())
+                        ? members.pointsEarned(latest.id())
+                        : null;
         return new BillView(
                 bill.getPublicToken(),
                 bill.getBillType().name(),
@@ -74,8 +84,22 @@ class OrderViews {
                 bill.getPaidAt(),
                 shop.enabledMethods(),
                 shop.slipUploadEnabled(),
-                payments.latest(shop.companyId(), bill.getId()).orElse(null),
-                orders);
+                latest,
+                orders,
+                discounts(bill),
+                pointsEarned,
+                bill.getSubtotalSatang() > 0 && bill.getTotalSatang() == 0);
+    }
+
+    // Design ITER6 §10.1. Phase 2 (I6-D): the promotion names from bill.getPromoSnapshot().
+    static List<DiscountLine> discounts(Bill bill) {
+        return DiscountLine.of(
+                bill.getPromoDiscountSatang(),
+                null,
+                null,
+                bill.getManualDiscountSatang(),
+                bill.getPointsRedeemed(),
+                bill.getPointsDiscountSatang());
     }
 
     String tableName(Long tableId) {

@@ -1,5 +1,6 @@
 package com.vendora.ordering.dto;
 
+import com.vendora.ordering.model.DiscountLine;
 import java.time.Instant;
 import java.util.List;
 
@@ -22,4 +23,12 @@ public record AdminBillView(
         Instant paidAt,
         Instant closedAt,
         String voidReason,
-        List<AdminOrderRow> orders) {}
+        List<AdminOrderRow> orders,
+        // Design ITER6 §10.3: the payment module turns these into AdminBill's member and manualDiscount.
+        List<DiscountLine> discounts,
+        Long customerId,
+        Manual manual) {
+
+    // The special discount as the staff gave it; reason is shop-internal text.
+    public record Manual(String type, long value, String reason, Long byUserId, Instant at) {}
+}
